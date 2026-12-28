@@ -1,0 +1,52 @@
+小白板：資料來源與授權
+（資料取得日期：2026 年 12 月 27 日。複製、轉送或另外架設這個網站時，請連同這個資料夾一起保留。）
+
+
+一、臺灣筆順（dict/strokes.txt）
+中華民國教育部《國字標準字體筆順學習網》 https://stroke-order.learningweb.moe.edu.tw/
+授權：創用 CC 姓名標示－非商業性－禁止改作 3.0 臺灣
+      https://creativecommons.org/licenses/by-nc-nd/3.0/tw/
+經由 g0v 的 zh-stroke-data 取得。 https://github.com/g0v/zh-stroke-data
+筆畫的形狀、順序與座標照原樣使用，只換了存檔的寫法。
+注意：「非商業性」表示不能拿這份筆順資料去販售，也不能放進收費的產品或服務。
+
+
+二、臺灣讀音（dict/words.txt）
+中華民國教育部（Ministry of Education, R.O.C.）。《國語辭典簡編本》（版本編號：2014_20260929）網址：http://dict.concised.moe.edu.tw/
+中華民國教育部（Ministry of Education, R.O.C.）。《重編國語辭典修訂本》（版本編號：2015_20260929）網址：http://dict.revised.moe.edu.tw/
+授權：創用 CC 姓名標示－禁止改作 3.0 臺灣
+      http://creativecommons.org/licenses/by-nd/3.0/tw/legalcode
+教育部要求完整保留的使用說明，在這個資料夾的兩個 .odt 檔。
+這裡只取用詞目與音讀，沒有更改辭典條目。
+下面這些是這個程式自己處理的，不是教育部的資料：
+．辭典沒有收的詞怎麼讀（參考《重編國語辭典修訂本》和小麥注音的詞庫，再對照《國語辭典簡編本》裡每個字的讀法挑選）
+．「一」「不」的變調，以及「地、得、著、了、個、啊」等字在句子裡的讀音
+．少數口語常用的讀音，例如「東西」的「西」讀輕聲
+．把注音換成漢語拼音
+詞彙的常用程度取自小麥注音 McBopomofo：MIT 授權，見「MIT與ISC授權.txt」。
+
+
+三、臺灣筆順沒有收的 257 個字（也在 dict/strokes.txt）
+AnimCJK https://github.com/parsimonhi/animCJK Copyright 2016-2026 FM&SH
+字形來自文鼎科技 Arphic Technology 的 AR PL KaitiM GB、AR PL KaitiM Big5 與 AR PL UKai 字型。
+授權：Arphic Public License，全文見「ARPHICPL.TXT」。
+修改說明（Notice of modification）：2026-12-28, the glyph outlines and stroke medians were converted
+from SVG files to the text format of dict/strokes.txt (lines marked "src":"ani"). The shapes and the
+order of the strokes were not changed. No warranty. You may redistribute them under the Arphic
+Public License.
+
+
+四、需要時才從 jsDelivr 載入，沒有放在這個專案裡
+．大陸筆順，以及上面兩份都沒有的字：Make Me a Hanzi https://github.com/skishore/makemeahanzi
+  （hanzi-writer-data 2.0.1），Arphic Public License，字形同樣來自文鼎科技的這些字型。
+．大陸讀音，以及辭典沒有收的字：pinyin-pro 3.29.5 https://github.com/zh-lx/pinyin-pro ，MIT 授權。
+
+
+五、字型
+芫荽 Iansui https://github.com/ButTaiwan/iansui ，SIL Open Font License 1.1。
+由 Google Fonts 提供，沒有放在這個專案裡。
+
+
+六、程式元件
+perfect-freehand、qrcode-generator（MIT 授權）、Lucide 圖示（ISC 授權），見「MIT與ISC授權.txt」。
+「QR Code」是 DENSO WAVE INCORPORATED 的註冊商標。
