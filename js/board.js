@@ -1,7 +1,7 @@
 // One whiteboard: background, reference strip, handwriting, live strokes and stroke-order demonstrations.
-import { W, H, plan, anchor, cellAt } from './layout.js?v=2';
-import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js?v=2';
-import { inkPath, box, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js?v=2';
+import { W, H, plan, anchor, cellAt } from './layout.js?v=3';
+import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js?v=3';
+import { inkPath, box, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js?v=3';
 
 const DARK = '#1c2622', RED = '#d23c2c', LINE = '#df7466', FAINT = '#efb9b1', TRACE = 'rgba(210, 60, 44, .24)';
 export const KAI = 'Iansui, "Kaiti TC", BiauKai, "DFKai-SB", KaiTi, serif';
@@ -30,6 +30,7 @@ export class Board {
    * opt.can()   may this person write now?      opt.me      author id for new ink
    * opt.commit(op)  local change to store and send     opt.live(msg)  points of an unfinished stroke
    * opt.pointer(e)  may this finger, pen or mouse write?      opt.refused(e)  someone tried to write who may not
+   * opt.picture(p)  the photo or file page under the ink, see classroom.js      opt.every()  may the ink of others be erased too?
    * opt.onView(z)   how much the board is enlarged now
    * Without commit a board is only looked at. Every board but the small ones can be enlarged with two fingers.
    */
@@ -63,7 +64,7 @@ export class Board {
   show(word, set, items) {
     const id = word ? word.id : 'free', fresh = !this.word || this.word.id !== id;
     this.word = word || { id: 'free', t: '', r: [] };
-    this.set = { ...set }; this.chars = splitWord(this.word.t);
+    this.set = this.word.pic ? { ...set, grid: 'blank', trace: false } : { ...set }; this.chars = splitWord(this.word.t);
     const now = JSON.stringify([this.word, this.set]), same = now === this.shown;    // settings objects are shared and change in place
     this.shown = now;
     if (items && items !== this.items) { this.items = items; this.lives.clear(); }
@@ -167,6 +168,7 @@ export class Board {
     this.onto(this.bg, (ctx, z, seen) => {
       const hair = 1 / (this.k * z), wOut = Math.max(2.6 / Math.sqrt(z), hair * 1.1), wIn = Math.max(1.6 / Math.sqrt(z), hair * 0.9);
       ctx.fillStyle = '#fff'; ctx.fillRect(seen[0] - 1, seen[1] - 1, seen[2] - seen[0] + 2, seen[3] - seen[1] + 2);
+      if (this.word.pic) this.drawPicture(ctx);
       const cells = z > 1 || this.pin ? p.cells.filter((c) => c.x < seen[2] && c.y - c.s * p.strip < seen[3] && c.x + c.s * (1 + p.side) > seen[0] && c.y + c.s > seen[1]) : p.cells;
       if (set.grid !== 'lines') for (const c of cells) square(ctx, c, set.grid, p, wOut, wIn);
       if (p.lines.length) {
@@ -184,6 +186,18 @@ export class Board {
       }
       if (p.band && !this.cut && z === 1) this.drawBand(ctx, p.band, wOut, wIn);
     }, { below });
+  }
+
+  /** Where the photo or the page of a file lies: as large as it can be, in the middle. */
+  get spot() { const q = this.word && this.word.pic; if (!q) return null; const s = Math.min(W / q.w, H / q.h); return { x: (W - q.w * s) / 2, y: (H - q.h * s) / 2, w: q.w * s, h: q.h * s }; }
+
+  drawPicture(ctx) {
+    const s = this.spot, p = this.opt.picture && this.opt.picture(this.word.pic);
+    if (!p) return;
+    if (s.w < W - 1 || s.h < H - 1) { ctx.fillStyle = '#eef3f0'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#fff'; ctx.fillRect(s.x, s.y, s.w, s.h); }        // the space beside it can be written on too
+    if (p.img) { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(p.img, s.x, s.y, s.w, s.h); return; }
+    ctx.fillStyle = '#5a6b63'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `46px ${KAI}`;
+    ctx.fillText(p.bad ? '這張圖片打不開' : `圖片正在送過來… ${Math.round(p.part * 100)}%`, W / 2, H / 2);
   }
 
   drawBand(ctx, band, wOut, wIn) {
@@ -405,6 +419,7 @@ export class Board {
   zoom(n) {
     const v = this.gliding ? this.goal : this.view, p = this.plan, top = p && p.band ? p.band.h : 0;
     if (!p || !n) { this.glide(1, W / 2, H / 2); return; }
+    if (n > 0 && v.z === 1 && this.spot) { this.toPart(0); return; }
     if (n > 0 && v.z === 1 && p.cells.length) { this.toSquare(this.square()); return; }
     const z = clamp(v.z * (n > 0 ? 1.5 : 1 / 1.5), 1, CLOSEST);
     this.glide(z < 1.1 ? 1 : z, ...(this.gliding ? [v.x, v.y] : n > 0 && v.z === 1 && this.last ? this.last : [(W / 2 - v.x) / v.z, ((top + H) / 2 - v.y) / v.z]));
@@ -414,8 +429,13 @@ export class Board {
     const p = this.plan, c = p.cells[i], top = p.band ? p.band.h : 0, wide = c.s * (1 + p.side), tall = c.s * (1 + p.strip);
     this.glide(clamp(Math.min((H - top) / tall, W / wide) * 0.95, 1, CLOSEST), c.x + wide / 2, c.y - c.s * p.strip / 2 + c.s / 2);
   }
+  /** A page is read from top to bottom: as wide as the board, one part after the other. */
+  toPart(top) { const s = this.spot, z = clamp(W / s.w * 0.98, 1.5, 3.2); this.glide(z, clamp(s.x + s.w / 2, W / z / 2, W - W / z / 2), top + H / z / 2); }
   /** On to the next square, or back to the first after the last. */
-  next() { if (this.plan && this.plan.cells.length) this.toSquare((this.square() + 1) % this.plan.cells.length); }
+  next() {
+    if (this.spot) { const v = this.gliding ? this.goal : { z: this.view.z, y: (H / 2 - this.view.y) / this.view.z }, tall = H / v.z, y = v.y + tall / 2; this.glide(v.z, v.x || (W / 2 - this.view.x) / v.z, y > H - 8 ? tall / 2 : Math.min(y + tall * 0.4, H - tall / 2)); return; }
+    if (this.plan && this.plan.cells.length) this.toSquare((this.square() + 1) % this.plan.cells.length);
+  }
 
   /** Two fingers enlarge and move the board; one finger that may not write moves it. */
   grab(id, e) {
@@ -605,7 +625,7 @@ export class Board {
   rub(x0, y0, x1, y1) {
     const r = this.reach(), steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / r)), ids = [];
     for (const i of this.items.values()) {
-      if (i.by !== this.me) continue;
+      if (i.by !== this.me && !(this.opt.every && this.opt.every())) continue;
       const t = anchor(this.plan, i.a);
       if (!t) continue;
       for (let s = 0; s <= steps; s++) {

@@ -53,6 +53,11 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: #
 .current { display: inline-flex; background: var(--chalk); color: var(--ink); border-radius: 10px; flex: none; } .current .plain { width: 40px; margin-left: -8px; } .current .ic { width: 17px; height: 17px; color: var(--soft); }
 .demo { flex: 1; display: flex; align-items: center; gap: 8px; } .demo > * { flex: none; } .demo > b { color: var(--yellow); } .steps { flex: 1; display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; } .steps::-webkit-scrollbar { display: none; } .steps > * { flex: none; } .demo .seg button { font-size: 21px; padding: 0 12px; } .count { color: var(--dust); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* ---- photos and files */
+.put { background: rgba(255, 255, 255, .1); } .tab.file { gap: 7px; } .tab.file span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; } .tab.file .ic { width: 19px; height: 19px; } .current .leaf { align-self: center; font-variant-numeric: tabular-nums; padding: 0 2px; } .current .leaf + .plain, .current .file + .plain { margin-left: 0; } .current .plain:disabled { opacity: .25; }
+.row.wrap { flex-wrap: wrap; margin-top: 14px; }
+#app.dropping::after { content: "放開就會放上全班的白板"; position: absolute; inset: 12px; z-index: 12; display: grid; place-items: center; font: 34px var(--kai); color: var(--yellow); background: rgba(24, 51, 42, .86); border: 3px dashed var(--yellow); border-radius: 20px; pointer-events: none; }
+
 /* ---- main area */
 .main { flex: 1; min-height: 0; display: flex; }
 .area { flex: 1; position: relative; display: grid; place-items: center; overflow: hidden; }
@@ -167,7 +172,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: #
 }
 @media (max-width: 599px) {
   .bar { flex-wrap: wrap; height: auto; padding: 4px 6px; gap: 4px; justify-content: space-between; } .bar h1 { flex: 1; font-size: 20px; } .bar .gap { flex: 1 0 100%; height: 0; } .seg button { padding: 0 10px; } .kid .bar .gap { flex: 1; } .where { display: none; }
-  .words { flex-wrap: wrap; height: auto; padding: 6px 8px; gap: 4px 8px; } .words form { flex: 1 1 100%; } .tabs { flex: 1 1 100%; height: 48px; } .demo { flex-wrap: wrap; } .steps { order: 3; flex: 1 0 100%; } .demo > .act { margin-left: auto; }
+  .words { flex-wrap: wrap; height: auto; padding: 6px 8px; gap: 4px 8px; } .words form { flex: 1 1 60%; } .put span { display: none; } .tabs { flex: 1 1 100%; height: 48px; } .demo { flex-wrap: wrap; } .steps { order: 3; flex: 1 0 100%; } .demo > .act { margin-left: auto; }
   .main { flex-direction: column; flex-wrap: nowrap; } .main > .area, .sided .main > .area { width: 100%; height: auto; flex: 1; min-height: 34%; }
   .main > .tray, .main > .opts, .sided .main > .tray, .sided .main > .opts { width: 100%; height: auto; flex-direction: row; justify-content: flex-start; align-items: center; gap: 4px; overflow-x: auto; padding: 4px 8px; order: 0 !important; } .main > .opts { order: -1 !important; } .tray > *, .opts > * { flex: none; }
   .pens, .dyes, .nibs, .view { display: flex; margin: 0; } .pen { width: 62px; margin: 0; border-radius: 12px; overflow: hidden; } .pen span { padding: 0; align-self: center; } .lying { margin-left: -26px; } .pen[aria-pressed=true] .lying { transform: translateX(14px); } .dye, .nib { width: 40px; flex: none; } .tool { margin: 0; min-width: 46px; } .pair { margin: 0; } .opt { width: 58px; min-height: 58px; } .stamps { display: flex; } .stamp { padding: 0 10px; }

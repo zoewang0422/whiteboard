@@ -1,13 +1,13 @@
 // The class as this device knows it, kept in step with the teacher's page over a line (see net.js).
 // Changes are shown at once, sent, and kept until the teacher's page has saved them, so a break on either side loses nothing.
-import { rand } from './net.js?v=2';
+import { rand } from './net.js?v=3';
 
 const DEVICE = rand(12);                            // this page, so that a new line can replace a dead one
 
 export class Classroom {
   /** hello: who we are, or nothing yet; then the class only shows its name and its students (event 'class'). */
   constructor(line, hello = null) {
-    Object.assign(this, { line, hello, fns: {}, room: null, role: null, me: null, w: 'free', pages: new Map(), msgs: [], done: new Set(), unsent: new Map(), heeded: 0, asks: new Map(), n: 0, up: false, stopped: false, heard: Date.now() });
+    Object.assign(this, { line, hello, fns: {}, room: null, role: null, me: null, w: 'free', pages: new Map(), msgs: [], done: new Set(), unsent: new Map(), heeded: 0, asks: new Map(), pics: new Map(), asked: null, n: 0, up: false, stopped: false, heard: Date.now() });
     line.onup = () => this.greet();
     line.ondown = line.onend = () => this.lost();
     line.ontext = (s) => { this.heard = Date.now(); let list; try { list = JSON.parse(s); } catch (e) { return; } for (const m of list) this.take(m); };
@@ -54,6 +54,46 @@ export class Classroom {
     return new Promise((ok, no) => { const m = { t: 'glyph', std, c: chars.join(''), n: ++this.n }; this.asks.set(m.n, { m, ok, no }); this.send(m); });
   }
 
+  /** Until the class has taken in message n. False when this page has left the class meanwhile. */
+  async taken(n) { while (!this.stopped && this.heeded < n) await new Promise((ok) => setTimeout(ok, 30)); return !this.stopped; }
+
+  // ------------------------------------------------------------ pictures
+
+  /** p: the picture of a page. { img, part, bad }: img as soon as it is here, until then part says how much of it is (0 to 1). */
+  picture(p) {
+    let x = this.pics.get(p.id);
+    if (x) return x;
+    x = { id: p.id, all: p, img: null, bad: false, part: 0 };
+    this.begin(x); this.pics.set(p.id, x);
+    const now = this.word && this.word.pic ? this.word.pic.id : '';
+    for (const [id, o] of this.pics) if (this.pics.size > 8 && o.img && id !== now && id !== p.id) this.pics.delete(id);
+    this.fetch();
+    return x;
+  }
+  /** Relayed lines are slow: they get the small one. */
+  begin(x) { x.k = x.all.b && this.line.kind !== 'relay' ? 'b' : 's'; x.n = x.all[x.k]; x.got = []; x.part = 0; }
+  /** One piece at a time, of the picture wanted last. */
+  fetch() {
+    if (this.asked || !this.up) return;
+    const x = [...this.pics.values()].filter((o) => !o.bad && o.got && !o.wait).pop();
+    if (x) { this.asked = x; this.raw({ t: 'pic', id: x.id, k: x.k, i: x.got.length }); }
+  }
+  gotPiece(m) {
+    const x = this.asked;
+    if (!x || x.id !== m.id || x.k !== m.k || x.got.length !== m.i) return;
+    this.asked = null;
+    if (!m.d) { x.wait = true; setTimeout(() => { x.wait = false; this.fetch(); }, 3000); this.fetch(); return; }       // not to be had just now
+    x.got.push(m.d); x.part = x.got.length / x.n;
+    if (x.got.length === x.n) {
+      const img = new Image(), done = () => { this.emit('picture', x.id); this.ahead(); };
+      img.onload = () => { x.img = img; done(); }; img.onerror = () => { x.bad = true; done(); };
+      img.src = 'data:image/jpeg;base64,' + x.got.join(''); x.got = null;
+    } else this.emit('picture', x.id);
+    this.fetch();
+  }
+  /** The next page of the same file, once this one is here. */
+  ahead() { const w = this.room && this.word, x = w && w.pic && this.picture(w.pic); if (x && x.img && this.room.ahead) this.picture(this.room.ahead); }
+
   // ------------------------------------------------------------ messages
 
   take(m) {
@@ -67,10 +107,12 @@ export class Classroom {
       this.up = true;
       for (const u of this.unsent.values()) if (u.n > this.heeded) this.raw(u);
       for (const a of this.asks.values()) this.raw(a.m);
-      this.emit('init'); this.emit('page'); this.emit('link', true);
+      this.asked = null; for (const x of this.pics.values()) if (x.got && x.k === 'b' && this.line.kind === 'relay') this.begin(x);
+      this.emit('init'); this.emit('page'); this.emit('link', true); this.ahead(); this.fetch();
     } else if (m.t === 'class') this.emit('class', m);
-    else if (m.t === 'room') { Object.assign(this.room, m.p); this.emit('room', m.p); }
-    else if (m.t === 'page') { const same = m.w === this.w; Object.assign(this.room, m.p); this.turn(m); this.emit('page', same); }
+    else if (m.t === 'room') { Object.assign(this.room, m.p); this.emit('room', m.p); if (m.p.words) this.ahead(); }
+    else if (m.t === 'page') { const same = m.w === this.w; Object.assign(this.room, m.p); this.turn(m); this.emit('page', same); this.ahead(); }
+    else if (m.t === 'pic') this.gotPiece(m);
     else if (m.t === 'ink') { if (m.w === this.w) this.apply(m.b, m, true); }
     else if (m.t === 'live') { if (m.w === this.w) this.emit('live', m.b, m); }
     else if (m.t === 'glyph') { const a = this.asks.get(m.n); if (a) { this.asks.delete(m.n); if (m.g) a.ok(m.g); else a.no(new Error('no strokes just now')); } }

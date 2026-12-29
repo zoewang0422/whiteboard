@@ -1,7 +1,7 @@
 // What the teacher's page knows about characters: strokes and readings. Students' pages never load this.
-import { MORE_STROKES, PINYIN } from './config.js?v=2';
-import { toPinyin, toZhuyin } from './zhuyin.js?v=2';
-import { isHan } from './glyph.js?v=2';
+import { MORE_STROKES, PINYIN } from './config.js?v=3';
+import { toPinyin, toZhuyin } from './zhuyin.js?v=3';
+import { isHan } from './glyph.js?v=3';
 
 const file = (name) => new URL('../dict/' + name, import.meta.url);
 

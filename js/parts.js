@@ -1,7 +1,7 @@
 // Pieces both the teacher's and the students' pages use: pen tray, board frame, message panel.
-import { h, fill, icon, svg, quick, toast, ask, keep, FRAMES } from './ui.js?v=2';
-import { W, H } from './layout.js?v=2';
-import { PEN, BRUSH } from './ink.js?v=2';
+import { h, fill, icon, svg, quick, toast, ask, keep, FRAMES } from './ui.js?v=3';
+import { W, H } from './layout.js?v=3';
+import { PEN, BRUSH } from './ink.js?v=3';
 
 export const INK = { black: '#1c2622', blue: '#1f5fbf', green: '#1b8a4b', purple: '#7a3fb0', red: '#d23c2c' };
 const INK_NAME = { '#1c2622': '黑色', '#1f5fbf': '藍色', '#1b8a4b': '綠色', '#7a3fb0': '紫色', '#d23c2c': '紅色' };
@@ -143,7 +143,7 @@ export function promptCard(cls) {
   const edit = (card) => {
     editing = true;
     const w = cls.word, t = h('textarea', { rows: 2, maxlength: 200, 'aria-label': '題目' });
-    t.value = cls.room.prompt.t || (w ? `請用「${w.t}」打一個句子。` : '');
+    t.value = cls.room.prompt.t || (w && w.t ? `請用「${w.t}」打一個句子。` : '');
     const end = (v) => { editing = false; if (v != null) cls.sure({ t: 'prompt', x: v }); show(card); };
     fill(card, h('b', '題目'), t, h('div.row.end', cls.room.prompt.t ? h('button', { onclick: () => end('') }, '拿掉題目') : null, h('button', { onclick: () => end(null) }, '取消'), h('button.primary', { onclick: () => end(t.value.trim()) }, '出題')));
     t.focus();

@@ -1,16 +1,18 @@
 // The teacher's side: classes, words, options, everybody's boards.
-import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=2';
-import { Classroom } from './classroom.js?v=2';
-import { Room, backup, readBackup } from './room.js?v=2';
-import { Hub, Dial, inside } from './net.js?v=2';
-import * as store from './store.js?v=2';
-import { strokes, readings, zhuyinOf } from './hanzi.js?v=2';
-import { Board, splitWord } from './board.js?v=2';
-import { GRIDS } from './layout.js?v=2';
-import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=2';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=2';
-import { PEN } from './ink.js?v=2';
-import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=2';
+import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=3';
+import { Classroom } from './classroom.js?v=3';
+import { Room, backup, readBackup } from './room.js?v=3';
+import { Hub, Dial, inside } from './net.js?v=3';
+import { rand } from './net.js?v=3';
+import { sets, Refused } from './photo.js?v=3';
+import * as store from './store.js?v=3';
+import { strokes, readings, zhuyinOf } from './hanzi.js?v=3';
+import { Board, splitWord } from './board.js?v=3';
+import { GRIDS } from './layout.js?v=3';
+import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=3';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=3';
+import { PEN } from './ink.js?v=3';
+import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=3';
 
 const app = $('#app');
 const site = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -34,7 +36,7 @@ export async function home() {
   const rooms = all.filter((r) => !r.deleted).sort((a, b) => b.created - a.created), binned = all.filter((r) => r.deleted && Date.now() - r.deleted <= 30 * 864e5);
 
   const last = keep.get('last'), code = h('input#code', { inputmode: 'numeric', maxlength: 9, autocomplete: 'off', placeholder: '0000 0000', 'aria-label': '教室代碼' });
-  const student = async (c) => (await import('./student.js?v=2')).start(c);
+  const student = async (c) => (await import('./student.js?v=3')).start(c);
   const enter = () => { const c = code.value.replace(/\D/g, ''); if (/^\d{8}$/.test(c)) student(c); else { code.focus(); if (c) toast('教室代碼是 8 個數字'); } };
   code.addEventListener('input', () => { const c = code.value.replace(/\D/g, '').slice(0, 8); code.value = spaced(c); if (c.length === 8) enter(); });
   const pupil = h('form.card.pupil', { onsubmit: (e) => { e.preventDefault(); enter(); } }, h('h2', '我是學生'), h('label', { for: 'code' }, '輸入老師給你的教室代碼'), code, h('button.primary', { type: 'submit' }, '進教室'),
@@ -48,7 +50,7 @@ export async function home() {
     h('label', { for: 'newNames' }, '學生名單（可以之後再加）'), list, h('button.primary', { type: 'submit' }, '開教室'));
 
   const card = (r) => h('div.card', h('button.open', { onclick: () => openClass(r.id) },
-    h('b.kai', r.name), h('span.words', r.words.length ? r.words.slice(-6).map((w) => w.t).join('　') : '還沒有詞彙'),
+    h('b.kai', r.name), h('span.words', r.words.length ? [...new Set(r.words.map((w) => w.t || w.name))].slice(-6).join('　') : '還沒有詞彙'),
     h('span.dots', r.students.slice(0, 12).map((s) => h('i', { style: frameStyle(s.c) }))), h('small', `${r.students.length} 位學生　${saved(r) ? `${day(saved(r))} 備份過` : '還沒備份過'}`)),
     h('div.corner', h('button.plain', { 'aria-label': `備份 ${r.name}`, title: '備份：下載一個檔案', onclick: async () => { await download(r.id); home(); } }, icon('download')),
       h('button.plain', { 'aria-label': `刪除 ${r.name}`, title: '刪除教室', onclick: async () => {
@@ -83,7 +85,7 @@ async function bring(f) {
   if (!b) { toast('這個檔案不是小白板的備份檔'); return; }
   const have = await store.room(b.room.id);
   if (have && !have.deleted && !await ask(`用備份取代「${have.name}」？`, '這台裝置上已經有這間教室。還原後，現在的詞彙、字跡和留言都會換成備份檔裡的內容。', '用備份取代')) return;
-  try { await store.restore(b.room, b.ink); toast(`「${b.room.name}」還原好了`); } catch (e) { console.error(e); toast('還原沒有成功，可能是空間不夠'); }
+  try { await store.restore(b.room, b.ink, b.pics); toast(`「${b.room.name}」還原好了`); } catch (e) { console.error(e); toast('還原沒有成功，可能是空間不夠'); }
   home();
 }
 
@@ -92,6 +94,8 @@ function help() {
   dialog('怎麼用', h('div.help',
     q('上課', '開教室，按右上角「加入教室」，讓學生用平板掃 QR code，點自己的名字。這個頁面就是教室：上課時請讓它開著，關掉的話學生會先停在原地，等你再打開。',
       '輸入詞彙按「寫上白板」，全班的小白板會一起換到這個詞。右邊的按鈕決定白板上顯示什麼：拼音、注音、範字、描紅、筆順、板底。'),
+    q('照片和檔案', '按「照片、檔案」選照片或 PDF，也可以直接拖進來，或複製圖片後貼上。全班的小白板會一起出現同一張，每個人在自己的那一份上寫，你在「全班白板」看得到大家寫的。',
+      '想讓大家寫在同一張上，按右邊的「寫同一張」。PDF 有很多頁的話，按上面的箭頭換頁，全班會跟著換。Word 和 PowerPoint 請先另存成 PDF。'),
     q('寫字', '筆、顏色、粗細都是點一下就換好。兩指撥開可以放大，兩指一起移動可以換位置；也可以按「＋」直接放大到一格，寫完按「下一格」。上面的拼音和筆順會留在原位。',
       '用觸控筆寫過以後，手指就不會留下筆跡，只用來移動和放大白板。想用手指寫，按「手指寫」。',
       '學生的畫面上面有「我的／並排／老師」，可以把你的白板放在旁邊一起看，或放到最大。'),
@@ -160,6 +164,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
   const exit = h('button.unbare', { onclick: () => bare(false) }, icon('min'), '顯示工具');
   const bare = (v) => { st.bare = v; app.classList.toggle('bare', v); };
 
+  const picture = (p) => cls.picture(p);
   const word = () => cls.word, set = () => cls.room.set;
   const flip = (k) => cls.set({ [k]: !set()[k] });
 
@@ -197,14 +202,73 @@ function classPage(cls, { hub, room, line, invite, end }) {
   } }, input, h('button.primary', { type: 'submit' }, '寫上白板'));
   const tabs = h('div.tabs', { role: 'group', 'aria-label': '詞彙' });
   const demoBar = h('div.demo');
-  words.append(form, tabs, demoBar);
+  const chooser = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true, hidden: true, onchange: () => { putIn([...chooser.files]); chooser.value = ''; } });
+  const put = h('button.act.put', { title: '放照片或 PDF，讓全班在上面寫', onclick: () => chooser.click() }, icon('image'), h('span', '照片、檔案'));
+  words.append(form, put, chooser, tabs, demoBar);
+
+  // ---- photos and files
+  let putting = false;
+  const pagesOf = (g) => cls.room.words.filter((w) => w.pic && w.g === g);
+  async function putIn(files) {
+    if (!files.length || !built) return;
+    if (putting) { toast('上一個檔案還在放，請等它放好'); return; }
+    const { sets: list, others } = sets(files);
+    if (!list.length) { toast(/\.(docx?|pptx?|odt|odp|pages|key)$/i.test(others[0]) ? 'Word、PowerPoint 這類檔案請先另存成 PDF，再放進來' : '這種檔案放不上白板，請用照片或 PDF'); return; }
+    putting = true; put.disabled = true;
+    let first = true, note = others.length ? `有 ${others.length} 個檔案不是照片或 PDF，沒有放上去` : '';
+    try {
+      for (const s of list) {
+        const g = 'g' + rand(10);
+        toast(`正在準備「${s.name}」…`);
+        for await (const p of s.pages()) {
+          const pic = { id: 'i' + rand(14), w: p.w, h: p.h, b: cls.line.kind === 'relay' ? 0 : p.big.length, s: p.small.length };
+          if (p.i > 1 && !pagesOf(g).length) break;                            // taken away again while it was still coming in
+          if (cls.room.words.filter((w) => w.pic).length >= 200) throw new Refused('一間教室最多放 200 頁照片和檔案，請先刪掉一些');
+          for (const [k, all] of [['b', pic.b ? p.big : []], ['s', p.small]]) all.forEach((d, i) => cls.sure({ t: 'pic.add', id: pic.id, k, i, d }));
+          cls.sure({ t: 'doc.add', g, name: s.name, pic, go: first });
+          if (first) { first = false; if (st.view !== 'board') turn('board'); }
+          if (!await cls.taken(cls.n)) return;
+          if (p.of > 1 && p.i < p.of) toast(`「${s.name}」放好 ${p.i}／${p.of} 頁`);
+          if (p.left) note = `「${s.name}」太長了，只放了前 ${p.of} 頁`;
+        }
+      }
+      toast(note || '放好了，全班都可以在上面寫');
+    } catch (e) { if (!(e instanceof Refused)) console.error(e); toast(e instanceof Refused ? e.message : '這個檔案沒有放成功，請再試一次'); }
+    finally { putting = false; put.disabled = false; }
+  }
+  const seen = new Map();                                                      // file -> the page last looked at
+  const openPage = (w) => { if (w && w.id !== cls.w) cls.sure({ t: 'cur', w: w.id }); };
+  const leaf = (d) => { const w = word(), all = w && w.pic ? pagesOf(w.g) : []; openPage(all[all.findIndex((x) => x.id === cls.w) + d]); };
+  function fileTab(g) {
+    const all = pagesOf(g), i = all.findIndex((x) => x.id === cls.w), w = all[0], name = [icon('image'), h('span', w.name)];
+    if (i < 0) return h('button.tab.file', { 'aria-pressed': 'false', onclick: () => openPage(all.find((x) => x.id === seen.get(g)) || w) }, name);
+    seen.set(g, cls.w);
+    return h('span.current', h('button.tab.file', { 'aria-pressed': 'true' }, name),
+      all.length > 1 ? [h('button.plain', { 'aria-label': '上一頁', title: '上一頁', disabled: !i, onclick: () => leaf(-1) }, icon('left')), h('b.leaf', `${i + 1}／${all.length}`), h('button.plain', { 'aria-label': '下一頁', title: '下一頁', disabled: i === all.length - 1, onclick: () => leaf(1) }, icon('right'))] : null,
+      h('button.plain', { 'aria-label': `修改「${w.name}」`, title: '改名字、刪除', onclick: () => editFile(all[i], all) }, icon('edit')));
+  }
+  function editFile(w, all) {
+    const name = h('input#docName', { value: w.name, maxlength: 24 });
+    const gone = async (what, m) => { if (await ask(what, '全班在上面寫的字也會一起刪除。', '刪除')) { cls.sure(m); d.close(); } };
+    const d = dialog('照片和檔案', [h('div.settings', h('label', { for: 'docName' }, '名字'), name), h('div.row.wrap',
+      h('button.danger.ghost', { onclick: () => gone(`刪除「${w.name}」${all.length > 1 ? `全部 ${all.length} 頁` : ''}？`, { t: 'doc.del', g: w.g }) }, icon('trash'), all.length > 1 ? '全部刪除' : '刪除'),
+      all.length > 1 ? h('button.danger.ghost', { onclick: () => gone('刪除這一頁？', { t: 'word.del', id: w.id }) }, '只刪這一頁') : null,
+      h('span.gap'), h('button', { onclick: () => d.close() }, '取消'), h('button.primary', { onclick: () => { if (name.value.trim() && name.value !== w.name) cls.sure({ t: 'doc.name', g: w.g, x: name.value }); d.close(); } }, '存起來'))]);
+  }
+  const carries = (e) => built && e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  let dragged = 0;
+  const over = (e) => { if (!carries(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; app.classList.add('dropping'); clearTimeout(dragged); dragged = setTimeout(() => app.classList.remove('dropping'), 300); };
+  const drop = (e) => { if (!carries(e)) return; e.preventDefault(); app.classList.remove('dropping'); if (!$('.veil')) putIn([...e.dataTransfer.files]); };
+  const paste = (e) => { const f = e.clipboardData ? [...e.clipboardData.files] : []; if (f.length && !e.clipboardData.getData('text/plain') && !$('.veil')) { e.preventDefault(); putIn(f); } };
+  addEventListener('dragover', over); addEventListener('drop', drop); addEventListener('paste', paste);
 
   function drawWords() {
     const w = cls.room.words, cur = cls.w, d = cls.room.demo;
-    form.hidden = tabs.hidden = !!d; demoBar.hidden = !d;
+    form.hidden = put.hidden = tabs.hidden = !!d; demoBar.hidden = !d;
     if (d) { drawDemo(); return; }
     const tab = (id, text) => h('button.tab', { 'aria-pressed': String(id === cur), class: id === 'free' ? '' : 'kai', onclick: () => { if (id !== cls.w) cls.sure({ t: 'cur', w: id }); } }, text);
-    fill(tabs, tab('free', '自由書寫'), w.map((x) => x.id === cur
+    const files = new Set();
+    fill(tabs, tab('free', '自由書寫'), w.map((x) => x.pic ? (files.has(x.g) ? null : (files.add(x.g), fileTab(x.g))) : x.id === cur
       ? h('span.current', tab(x.id, x.t), h('button.plain', { 'aria-label': `修改「${x.t}」的讀音`, title: '改讀音、刪除', onclick: () => editWord(x) }, icon('edit')))
       : tab(x.id, x.t)));
     const on = $('.current', tabs); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -267,6 +331,14 @@ function classPage(cls, { hub, room, line, invite, end }) {
   function drawOpts() {
     if (st.zoom) { drawZoomOpts(); return; }
     const s = set(), locked = !word();
+    if (word() && word().pic) {
+      const w = word(), all = pagesOf(w.g), i = all.indexOf(w);
+      fill(opts,
+        h('button.opt', { 'aria-pressed': String(!!w.tog), title: w.tog ? '全班正寫在同一張上，按一下改回各寫各的' : '現在各寫各的，按一下讓全班寫在同一張上', onclick: () => { cls.sure({ t: 'doc.tog', g: w.g, v: !w.tog }); if (!w.tog && st.view !== 'board') turn('board'); toast(w.tog ? '改成每個人寫自己的一份' : '全班現在寫在同一張上'); } }, h('i', icon('users')), h('span', '寫同一張')),
+        all.length > 1 ? h('div.pair', h('button.opt.half', { 'aria-label': '上一頁', title: '上一頁', disabled: !i, onclick: () => leaf(-1) }, icon('left')), h('button.opt.half', { 'aria-label': '下一頁', title: '下一頁', disabled: i === all.length - 1, onclick: () => leaf(1) }, icon('right'))) : null,
+        w.tog ? h('button.opt', { title: '擦掉這一張上大家寫的字', onclick: async () => { if (await ask('擦掉這一張上全部的字？', '全班和你寫的都會擦掉，照片會留著。', '全部擦掉')) cls.ink('T', { op: 'wipe' }); } }, h('i', icon('trash')), h('span', '清空')) : null);
+      return;
+    }
     fill(opts,
       TOGGLES.map(([k, t, ex]) => h('button.opt', { class: 'o-' + k, 'aria-pressed': String(s[k]), title: `${t}：${s[k] ? '開' : '關'}`, onclick: () => { flip(k); if (locked && !cls.room.words.length) { toast('先輸入一個詞彙，白板上才看得到'); input.focus(); } } },
         h('i.kai', Array.isArray(ex) ? ex.map((e) => h('u', e)) : ex), h('span', t))),
@@ -318,7 +390,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
     if (wall) { drawWall(); drawChip(); return; }
     const owner = st.zoom || 'T', s = st.zoom && cls.student(st.zoom), tray = st.zoom ? trayMark : trayOwn;
     frame = Frame(area, { cls: s ? '' : 'metal', style: s ? frameStyle(s.c) : null, foot: s ? h('div.foot', h('button.plain', { onclick: () => turn('wall') }, icon('left'), '全班'), h('b.kai', s.name), h('span.flags')) : null });
-    board = new Board(frame.sheet, { me: 'T', tool: st.zoom ? mark : own, pace: 40, can: () => true, pointer: tray.pointer, refused: tray.onlyPen, onHistory: tray.history, onView: tray.view,
+    board = new Board(frame.sheet, { me: 'T', picture, every: () => owner === 'T' && !!word() && word().tog, tool: st.zoom ? mark : own, pace: 40, can: () => true, pointer: tray.pointer, refused: tray.onlyPen, onHistory: tray.history, onView: tray.view,
       commit: (op) => cls.ink(owner, op), live: (m) => cls.live(owner, m), onDemo: () => { if (cls.room.demo) drawDemo(); } });
     tray.history(false, false); tray.view(1);
     board.show(word(), set(), cls.page(owner));
@@ -341,7 +413,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
     const list = cls.room.students;
     if (!wall || !wall.isConnected) {
       wall = h('div.wall'); area.append(h('div.wallbar', h('p'), h('button', { onclick: async () => {
-        if (await ask('清空全班的白板？', word() ? `大家在「${word().t}」寫的字和批改都會擦掉。` : '大家在自由書寫頁寫的字和批改都會擦掉。', '清空全班')) cls.sure({ t: 'wipe.all' });
+        if (await ask('清空全班的白板？', word() ? `大家在「${word().t || word().name}」寫的字和批改都會擦掉。` : '大家在自由書寫頁寫的字和批改都會擦掉。', '清空全班')) cls.sure({ t: 'wipe.all' });
       } }, icon('trash'), '清空全班')), wall);
     }
     if (!list.length) { fill(wall, h('div.empty', h('p', '教室裡還沒有學生。'), h('button.primary', { onclick: joinWindow }, '讓學生掃 QR code 加入'), h('button', { onclick: () => panel('people', true) }, '先打好名單'))); return; }
@@ -351,7 +423,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
       let t = tiles.get(s.id);
       if (!t) {
         const sheet = h('span.sheet'), name = h('b.kai'), flags = h('span.flags'), el = h('button.tile', { onclick: () => zoom(s.id) }, h('i.magnet'), sheet, h('span.foot', name, flags));
-        t = { el, name, flags, board: new Board(sheet, { thumb: true, onRatio: () => { cancelAnimationFrame(spreading); spreading = requestAnimationFrame(spread); } }) };
+        t = { el, name, flags, board: new Board(sheet, { thumb: true, picture, onRatio: () => { cancelAnimationFrame(spreading); spreading = requestAnimationFrame(spread); } }) };
         tiles.set(s.id, t); wall.append(el);
         t.board.show(word(), set(), cls.page(s.id));
       }
@@ -375,7 +447,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
 
   function drawFlags() {
     const n = cls.room.students.length;
-    const bar = $('.wallbar p', area); if (bar) fill(bar, h('b', `${cls.done.size}／${n}`), ' 人寫好了');
+    const bar = $('.wallbar p', area); if (bar) fill(bar, h('b', `${cls.done.size}／${n}`), ' 人寫好了', word() && word().tog ? '　全班正寫在同一張上，請看「我的白板」' : '');
     const flags = (id) => { const s = cls.student(id); return [st.unread[id] ? h('i.badge', { title: '有悄悄話' }, String(st.unread[id])) : null, cls.done.has(id) ? h('em.ok', icon('check'), '寫好了') : s && !s.on ? h('em', '未連線') : null]; };
     for (const [id, t] of tiles) fill(t.flags, flags(id));
     if (st.zoom && frame) fill($('.flags', frame.el), flags(st.zoom));
@@ -475,7 +547,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
       h('div.seg.light', [['tw', '臺灣'], ['cn', '中國大陸']].map(([k, t]) => h('button', { 'aria-pressed': String(set().std === k), onclick: async () => {
         if (set().std === k) return;
         cls.set({ std: k }); show();
-        if (cls.room.words.length && await ask('已經輸入的詞彙也換讀音嗎？', `會照${t}的讀音重新標一次，你自己改過的讀音也會被蓋掉。`, '重新標讀音', false)) for (const w of cls.room.words) cls.sure({ t: 'word.upd', id: w.id, r: await readings(w.t, k) });
+        if (cls.room.words.some((x) => x.t) && await ask('已經輸入的詞彙也換讀音嗎？', `會照${t}的讀音重新標一次，你自己改過的讀音也會被蓋掉。`, '重新標讀音', false)) for (const w of cls.room.words.filter((x) => x.t)) cls.sure({ t: 'word.upd', id: w.id, r: await readings(w.t, k) });
       } }, t))),
       h('p.hint', '臺灣：教育部標準筆順，少數字沒有資料時用大陸筆順，改讀音的視窗會註明。'),
       h('div.credits', h('b', '資料來源'),
@@ -513,6 +585,7 @@ function classPage(cls, { hub, room, line, invite, end }) {
   });
   cls.on('ink', (o, op, added) => boards((b, sid) => { if (sid === o) b.changed(op, added); }));
   cls.on('live', (o, m) => boards((b, sid) => { if (sid === o) b.live(m); }));
+  cls.on('picture', (id) => boards((b) => { if (b.word && b.word.pic && b.word.pic.id === id) b.draw(); }));
   cls.on('done', () => drawFlags());
   cls.on('news', (m) => {
     const box = m.to === 'all' ? 'all' : m.from;
@@ -548,5 +621,5 @@ function classPage(cls, { hub, room, line, invite, end }) {
     if (e.key === 'Escape' && st.bare) bare(false);
   };
   document.addEventListener('keydown', keys);
-  leave = async () => { leave = null; clearInterval(clock); sizer.disconnect(); document.removeEventListener('keydown', keys); removeEventListener('beforeunload', stay); const v = $('.veil'); if (v) v.remove(); banner(''); cls.stop(); boards((b) => b.destroy()); app.className = ''; await end(); };
+  leave = async () => { leave = null; clearInterval(clock); sizer.disconnect(); document.removeEventListener('keydown', keys); removeEventListener('beforeunload', stay); removeEventListener('dragover', over); removeEventListener('drop', drop); removeEventListener('paste', paste); const v = $('.veil'); if (v) v.remove(); banner(''); cls.stop(); boards((b) => b.destroy()); app.className = ''; await end(); };
 }
