@@ -1,11 +1,16 @@
 // One whiteboard: background, reference strip, handwriting, live strokes and stroke-order demonstrations.
-import { W, H, plan, anchor, cellAt } from './layout.js';
-import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js';
-import { inkPath, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js';
+import { W, H, plan, anchor, cellAt } from './layout.js?v=2';
+import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js?v=2';
+import { inkPath, box, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js?v=2';
 
 const DARK = '#1c2622', RED = '#d23c2c', LINE = '#df7466', FAINT = '#efb9b1', TRACE = 'rgba(210, 60, 44, .24)';
 export const KAI = 'Iansui, "Kaiti TC", BiauKai, "DFKai-SB", KaiTi, serif';
 const NEXT = 130, NEXT_CHAR = 520;              // pauses between strokes / characters in a demonstration, ms
+const CLOSEST = 6;                              // how far one can zoom in
+const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+const wide = (e) => Math.max(e.width || 0, e.height || 0);
+/** Many styluses are nothing but a finger to the tablet. Beside such a thin tip, a hand resting on the glass is much wider. */
+const palm = (e, tip) => e.pointerType === 'touch' && wide(e) > 60 && wide(e) > 2.2 * wide(tip);
 
 const FONT = 'https://fonts.googleapis.com/css2?family=Iansui&display=swap';
 let sheet = null;
@@ -24,12 +29,16 @@ export class Board {
    * opt.tool    shared pen settings { mode, c, size, k }
    * opt.can()   may this person write now?      opt.me      author id for new ink
    * opt.commit(op)  local change to store and send     opt.live(msg)  points of an unfinished stroke
+   * opt.pointer(e)  may this finger, pen or mouse write?      opt.refused(e)  someone tried to write who may not
+   * opt.onView(z)   how much the board is enlarged now
+   * Without commit a board is only looked at. Every board but the small ones can be enlarged with two fingers.
    */
   constructor(host, opt = {}) {
     this.host = host; this.opt = opt; this.me = opt.me;
     this.items = new Map(); this.lives = new Map();
     this.chars = []; this.word = null; this.set = null; this.plan = null;
     this.past = []; this.future = []; this.k = 0; this.demo = null; this.cur = null; this.erased = null;
+    this.view = { z: 1, x: 0, y: 0 }; this.map = this.view; this.fingers = new Map(); this.grip = null; this.penAt = -1e9;
     const make = (cls) => {
       const c = document.createElement('canvas');
       c.className = cls; c.setAttribute('aria-hidden', 'true'); host.append(c);
@@ -39,12 +48,12 @@ export class Board {
     else { this.bg = make('bg'); this.fx = make('fx'); this.ink = make('ink'); this.top = make('top'); }
     this.sizer = new ResizeObserver(() => this.resize());
     this.sizer.observe(host);
-    if (opt.commit) this.listen();
+    if (!opt.thumb) this.listen();
   }
 
   destroy() {
     this.gone = true; this.sizer.disconnect(); cancelAnimationFrame(this.raf); clearTimeout(this.rest); clearInterval(this.sweep);
-    this.replaying = false; cancelAnimationFrame(this.play);
+    this.replaying = false; for (const f of [this.play, this.asked, this.moving, this.gliding, this.pulling]) cancelAnimationFrame(f);
     this.host.textContent = '';
   }
 
@@ -55,10 +64,10 @@ export class Board {
     const id = word ? word.id : 'free', fresh = !this.word || this.word.id !== id;
     this.word = word || { id: 'free', t: '', r: [] };
     this.set = { ...set }; this.chars = splitWord(this.word.t);
-    const look = JSON.stringify([this.word, this.set]), same = look === this.look;    // settings objects are shared and change in place
-    this.look = look;
+    const now = JSON.stringify([this.word, this.set]), same = now === this.shown;    // settings objects are shared and change in place
+    this.shown = now;
     if (items && items !== this.items) { this.items = items; this.lives.clear(); }
-    if (fresh) { this.past = []; this.future = []; this.lives.clear(); this.stopReplay(); this.setDemo(null); this.told(); }
+    if (fresh) { this.past = []; this.future = []; this.lives.clear(); this.stopReplay(); this.setDemo(null); this.told(); this.last = null; this.look(1, 0, 0); }
     if (same && !items) return;
     this.layout();
     const text = this.word.t, std = set.std, wait = this.wait = {};
@@ -82,11 +91,11 @@ export class Board {
       if (this.opt.onRatio) this.opt.onRatio();
       this.resize();
     }
+    this.look(this.view.z, this.view.x, this.view.y);                          // the strip may be higher or lower now
     this.draw();
   }
 
   get ratio() { return W / (H - (this.cut || 0)); }
-  units(ctx) { ctx.setTransform(this.k, 0, 0, this.k, 0, -(this.cut || 0) * this.k); }
 
   resize() {
     const w = this.host.clientWidth;
@@ -95,6 +104,7 @@ export class Board {
     if (px === this.px) return;
     this.px = px; this.k = px / W;
     for (const c of new Set([this.bg, this.fx, this.ink, this.top])) { c.canvas.width = px; c.canvas.height = py; }
+    this.look(this.view.z, this.view.x, this.view.y);
     this.draw();
   }
 
@@ -104,7 +114,7 @@ export class Board {
     if (op === 'add') {
       for (const i of added) this.lives.delete(i.id);
       if (this.replaying) return;
-      for (const i of added) this.item(this.ink, i);
+      this.onto(this.ink, (ctx, z, seen) => { for (const i of added) this.item(ctx, i, seen); }, { wipe: false });
       if (!this.opt.thumb) this.paintTop();
     } else if (this.opt.thumb) this.draw();
     else if (!this.replaying) this.drawInk();
@@ -112,29 +122,39 @@ export class Board {
 
   // ------------------------------------------------------------ drawing
 
-  start(ctx, wipe = true) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (wipe) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    this.units(ctx);
-    return ctx;
+  /** How much of the board's height the strip with the model characters takes. It stays in place, only what is below it grows. */
+  get pin() { return this.view.z > 1 && this.plan && this.plan.band ? Math.round(this.plan.band.h * this.k) / this.k : 0; }
+
+  /** Calls draw(ctx, z, seen) in board units: once, or when enlarged once for the strip and once for the rest. seen: the part in sight. below: leave the strip alone. */
+  onto(ctx, draw, { wipe = true, below = false } = {}) {
+    const { z, x, y } = this.view, pin = this.pin, cut = this.cut || 0, parts = [[pin, H, z, x, y]];
+    if (pin && !below) parts.push([0, pin, 1, 0, 0]);
+    for (const [top, end, Z, X, Y] of parts) {
+      ctx.save();
+      ctx.setTransform(this.k, 0, 0, this.k, 0, -cut * this.k);
+      if (z > 1) { ctx.beginPath(); ctx.rect(0, top, W, end - top); ctx.clip(); }
+      if (wipe) ctx.clearRect(0, top, W, end - top + 1);
+      ctx.transform(Z, 0, 0, Z, X, Y);
+      draw(ctx, Z, [-X / Z, (top - Y) / Z, (W - X) / Z, (end - Y) / Z]);
+      ctx.restore();
+    }
   }
 
-  draw() {
+  draw(below = false) {
     if (!this.plan || !this.k) return;
-    this.drawBg();
-    this.drawInk();
+    this.drawBg(below);
+    this.drawInk(below);
     if (!this.opt.thumb) { this.paintFx(); this.paintTop(); }
   }
 
-  drawInk() {
-    const ctx = this.start(this.ink, !this.opt.thumb);
-    for (const i of this.items.values()) this.item(ctx, i, true);
+  drawInk(below) {
+    this.onto(this.ink, (ctx, z, seen) => { for (const i of this.items.values()) this.item(ctx, i, seen); }, { wipe: !this.opt.thumb, below });
   }
 
-  item(ctx, i, ready) {
+  item(ctx, i, seen) {
     const t = anchor(this.plan, i.a);
     if (!t) return;
-    if (!ready) this.units(ctx);
+    if (seen && this.view.z > 1) { const b = box(i); if (t.x + b[2] * t.u < seen[0] || t.y + b[3] * t.u < seen[1] || t.x + b[0] * t.u > seen[2] || t.y + b[1] * t.u > seen[3]) return; }
     ctx.save();
     ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
     if (i.k === STAMP) drawStamp(ctx, i);
@@ -142,25 +162,28 @@ export class Board {
     ctx.restore();
   }
 
-  drawBg() {
-    const p = this.plan, set = this.set, ctx = this.start(this.bg), hair = 1 / this.k;
-    const wOut = Math.max(2.6, hair * 1.1), wIn = Math.max(1.6, hair * 0.9);
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    if (set.grid !== 'lines') for (const c of p.cells) square(ctx, c, set.grid, p, wOut, wIn);
-    if (p.lines.length) {
-      ctx.strokeStyle = LINE; ctx.lineWidth = wOut; ctx.beginPath();
-      for (const y of p.lines) { ctx.moveTo(p.area.x, y); ctx.lineTo(p.area.x + p.area.w, y); }
-      ctx.stroke();
-    }
-    for (const c of p.cells) {
-      if (c.i < 0) continue;
-      if (set.trace) this.char(ctx, c.i, c.x, c.y, c.s, TRACE);
-      if (p.band) continue;
-      const r = this.word.r[c.i] || {};
-      if (set.pinyin) label(ctx, r.p, c.x + c.s / 2, c.y - c.s * p.strip / 2, c.s * p.strip * 0.82, c.s * (1 + p.side));
-      if (set.zhuyin) zhuyin(ctx, r.z, c.x + c.s, c.y, c.s * p.side, c.s);
-    }
-    if (p.band && !this.cut) this.drawBand(ctx, p.band, wOut, wIn);
+  drawBg(below) {
+    const p = this.plan, set = this.set;
+    this.onto(this.bg, (ctx, z, seen) => {
+      const hair = 1 / (this.k * z), wOut = Math.max(2.6 / Math.sqrt(z), hair * 1.1), wIn = Math.max(1.6 / Math.sqrt(z), hair * 0.9);
+      ctx.fillStyle = '#fff'; ctx.fillRect(seen[0] - 1, seen[1] - 1, seen[2] - seen[0] + 2, seen[3] - seen[1] + 2);
+      const cells = z > 1 || this.pin ? p.cells.filter((c) => c.x < seen[2] && c.y - c.s * p.strip < seen[3] && c.x + c.s * (1 + p.side) > seen[0] && c.y + c.s > seen[1]) : p.cells;
+      if (set.grid !== 'lines') for (const c of cells) square(ctx, c, set.grid, p, wOut, wIn);
+      if (p.lines.length) {
+        ctx.strokeStyle = LINE; ctx.lineWidth = wOut; ctx.beginPath();
+        for (const y of p.lines) { ctx.moveTo(p.area.x, y); ctx.lineTo(p.area.x + p.area.w, y); }
+        ctx.stroke();
+      }
+      for (const c of cells) {
+        if (c.i < 0) continue;
+        if (set.trace) this.char(ctx, c.i, c.x, c.y, c.s, TRACE);
+        if (p.band) continue;
+        const r = this.word.r[c.i] || {};
+        if (set.pinyin) label(ctx, r.p, c.x + c.s / 2, c.y - c.s * p.strip / 2, c.s * p.strip * 0.82, c.s * (1 + p.side));
+        if (set.zhuyin) zhuyin(ctx, r.z, c.x + c.s, c.y, c.s * p.side, c.s);
+      }
+      if (p.band && !this.cut && z === 1) this.drawBand(ctx, p.band, wOut, wIn);
+    }, { below });
   }
 
   drawBand(ctx, band, wOut, wIn) {
@@ -247,7 +270,11 @@ export class Board {
 
   paintFx(part = 0) {
     if (this.opt.thumb || !this.k) return;
-    const ctx = this.start(this.fx), pos = this.pos, p = this.plan;
+    this.onto(this.fx, (ctx) => this.demonstrate(ctx, part));
+  }
+
+  demonstrate(ctx, part) {
+    const pos = this.pos, p = this.plan;
     if (!pos || !p) return;
     const g = glyph(this.chars[pos.i], this.set.std);
     if (!g) return;
@@ -276,7 +303,7 @@ export class Board {
     let l = this.lives.get(m.id);
     if (!l) {
       if (m.o !== 0) return;
-      l = { id: m.id, by: m.by, c: m.c, z: +m.z || 30, a: m.a | 0, k: m.k ? 1 : 0, s: m.s, p: [] };
+      l = { id: m.id, by: m.by, c: m.c, z: +m.z || 30, a: m.a | 0, k: m.k ? 1 : 0, p: [] };
       this.lives.set(m.id, l);
     }
     if (m.o !== l.p.length) return;
@@ -284,7 +311,7 @@ export class Board {
     for (const v of m.p) l.p.push(+v || 0);
     l.t = performance.now();
     if (this.opt.thumb) this.sketch(l, from);
-    else if (!this.asked) { this.asked = requestAnimationFrame(() => { this.asked = 0; this.paintTop(); }); }
+    else this.soon();
     if (!this.sweep) this.sweep = setInterval(() => this.forget(), 3000);
   }
 
@@ -297,47 +324,136 @@ export class Board {
   }
 
   sketch(l, from) {
-    const t = anchor(this.plan, l.a), ctx = this.ink;
+    const t = anchor(this.plan, l.a);
     if (!t) return;
-    this.units(ctx);
-    ctx.save(); ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
-    ctx.strokeStyle = l.c; ctx.lineWidth = l.z * 0.8; ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.beginPath();
-    const s = Math.max(0, from - 3);
-    ctx.moveTo(l.p[s], l.p[s + 1]);
-    for (let i = s + 3; i < l.p.length; i += 3) ctx.lineTo(l.p[i], l.p[i + 1]);
-    ctx.stroke(); ctx.restore();
+    this.onto(this.ink, (ctx) => {
+      ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
+      ctx.strokeStyle = l.c; ctx.lineWidth = l.z * 0.8; ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath();
+      const s = Math.max(0, from - 3);
+      ctx.moveTo(l.p[s], l.p[s + 1]);
+      for (let i = s + 3; i < l.p.length; i += 3) ctx.lineTo(l.p[i], l.p[i + 1]);
+      ctx.stroke();
+    }, { wipe: false });
+  }
+
+  /** Paint what is being written: at once, but only once for every picture the screen shows. */
+  soon() {
+    if (this.asked) { this.more = true; return; }
+    this.paintTop();
+    this.asked = requestAnimationFrame(() => { this.asked = 0; if (this.more) { this.more = false; this.soon(); } });
   }
 
   paintTop() {
     if (this.opt.thumb || !this.k || this.replaying) return;
-    const ctx = this.start(this.top);
-    const one = (l) => {
-      const t = anchor(this.plan, l.a);
-      if (!t || !l.p.length) return;
-      ctx.save(); ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
-      ctx.fillStyle = l.c; ctx.fill(inkPath(l, l.p.length / 3, false));
-      ctx.restore();
+    this.onto(this.top, (ctx) => {
+      for (const l of [...this.lives.values(), this.cur]) {
+        const t = l && l.p.length && anchor(this.plan, l.a);
+        if (!t) continue;
+        ctx.save(); ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
+        ctx.fillStyle = l.c; ctx.fill(inkPath({ p: l.p, z: l.z, k: l.k })); ctx.restore();
+      }
+      if (this.rubber) {
+        ctx.strokeStyle = '#6b7d75'; ctx.fillStyle = 'rgba(120, 140, 132, .16)'; ctx.lineWidth = 2 / this.map.z;
+        ctx.beginPath(); ctx.arc(this.rubber[0], this.rubber[1], this.reach(), 0, 7); ctx.fill(); ctx.stroke();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ looking closer
+
+  /** Shows the board z times as large, moved by x, y. The view never leaves the board. */
+  look(z, x, y) {
+    if (this.replaying) this.stopReplay();
+    z = clamp(z, 1, CLOSEST); if (z < 1.03) z = 1;
+    const old = this.view, top = z > 1 && this.plan && this.plan.band && this.k ? Math.round(this.plan.band.h * this.k) / this.k : 0;
+    this.view = { z, x: clamp(x, W - z * W, 0), y: clamp(y, H - z * H, top - z * top) };
+    if (old.z === z && old.x === this.view.x && old.y === this.view.y) return;
+    if (this.opt.onView) this.opt.onView(z);
+    const whole = old.z === 1 || z === 1;
+    this.whole = this.whole || whole;
+    if (!this.moving) this.moving = requestAnimationFrame(() => { this.moving = 0; const all = this.whole; this.whole = false; this.draw(!all); });
+  }
+
+  /** Zoom while the place at (u, v), as shares of the board on the screen, stays where it is. */
+  zoomAt(z, u, v) {
+    const o = this.view; z = clamp(z, 1, CLOSEST);
+    this.look(z, u * W - z * (u * W - o.x) / o.z, v * H - z * (v * H - o.y) / o.z);
+  }
+
+  /** Moves smoothly until (x, y) of the board is in the middle, z times as large. */
+  glide(z, x, y) {
+    const from = this.view, top = this.plan && this.plan.band ? this.plan.band.h : 0, mid = [W / 2, (top + H) / 2], to = [x, y], here = [(mid[0] - from.x) / from.z, (mid[1] - from.y) / from.z], t0 = performance.now();
+    const step = (now) => {
+      const e = 1 - (1 - clamp((now - t0) / 180, 0, 1)) ** 3, q = from.z + (z - from.z) * e, c = here.map((v, i) => v + (to[i] - v) * e);
+      this.look(q, mid[0] - q * c[0], mid[1] - q * c[1]); this.gliding = e < 1 ? requestAnimationFrame(step) : 0;
     };
-    for (const l of this.lives.values()) one(l);
-    if (this.cur) one(this.cur);
-    if (this.rubber) {
-      ctx.strokeStyle = '#6b7d75'; ctx.fillStyle = 'rgba(120, 140, 132, .16)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(this.rubber[0], this.rubber[1], this.reach(), 0, 7); ctx.fill(); ctx.stroke();
-    }
+    cancelAnimationFrame(this.gliding); this.gliding = requestAnimationFrame(step);
+    this.goal = { z, x, y };
+  }
+
+  /** The square being written in: the one in the middle when enlarged, otherwise where something was written last, or the first one. */
+  square() {
+    const c = this.plan ? this.plan.cells : [], g = this.gliding && this.goal, v = this.view, top = this.plan && this.plan.band ? this.plan.band.h : 0;
+    const [x, y] = g ? [g.x, g.y] : v.z > 1 ? [(W / 2 - v.x) / v.z, ((top + H) / 2 - v.y) / v.z] : this.last || [0, 0];
+    let best = 0, near = 1e9;
+    c.forEach((q, i) => { const d = Math.hypot(q.x + q.s / 2 - x, q.y + q.s / 2 - y); if (d < near) { near = d; best = i; } });
+    return best;
+  }
+
+  /** For buttons. n: 1 closer (first until one square fills the board), -1 away, 0 the whole board */
+  zoom(n) {
+    const v = this.gliding ? this.goal : this.view, p = this.plan, top = p && p.band ? p.band.h : 0;
+    if (!p || !n) { this.glide(1, W / 2, H / 2); return; }
+    if (n > 0 && v.z === 1 && p.cells.length) { this.toSquare(this.square()); return; }
+    const z = clamp(v.z * (n > 0 ? 1.5 : 1 / 1.5), 1, CLOSEST);
+    this.glide(z < 1.1 ? 1 : z, ...(this.gliding ? [v.x, v.y] : n > 0 && v.z === 1 && this.last ? this.last : [(W / 2 - v.x) / v.z, ((top + H) / 2 - v.y) / v.z]));
+  }
+
+  toSquare(i) {
+    const p = this.plan, c = p.cells[i], top = p.band ? p.band.h : 0, wide = c.s * (1 + p.side), tall = c.s * (1 + p.strip);
+    this.glide(clamp(Math.min((H - top) / tall, W / wide) * 0.95, 1, CLOSEST), c.x + wide / 2, c.y - c.s * p.strip / 2 + c.s / 2);
+  }
+  /** On to the next square, or back to the first after the last. */
+  next() { if (this.plan && this.plan.cells.length) this.toSquare((this.square() + 1) % this.plan.cells.length); }
+
+  /** Two fingers enlarge and move the board; one finger that may not write moves it. */
+  grab(id, e) {
+    this.several = this.fingers.size > 0;
+    this.fingers.set(id, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    try { this.top.canvas.setPointerCapture(id); } catch (err) { /* already released */ }
+    this.hold();
+  }
+
+  hold() {
+    const f = [...this.fingers.values()].slice(0, 2), r = this.rect = this.top.canvas.getBoundingClientRect();
+    cancelAnimationFrame(this.gliding);
+    this.grip = f.length ? { view: this.view, u: f.reduce((a, q) => a + q.x, 0) / f.length, v: f.reduce((a, q) => a + q.y, 0) / f.length, far: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0, r, on: this.grip ? this.grip.on : false } : null;
+  }
+
+  /** Once for every picture, because two fingers report their places one after the other. */
+  drag() {
+    this.pulling = 0; if (!this.fingers.size) return;
+    const g = this.grip, f = [...this.fingers.values()].slice(0, 2), u = f.reduce((a, q) => a + q.x, 0) / f.length, v = f.reduce((a, q) => a + q.y, 0) / f.length, far = f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0;
+    if (!g.on) { if (Math.hypot(u - g.u, v - g.v) < 8 && Math.abs(far - g.far) < 8) return; g.on = true; }       // a resting hand trembles
+    const z = clamp(g.far > 20 ? g.view.z * far / g.far : g.view.z, 1, CLOSEST), sx = W / g.r.width, sy = H / g.r.height;
+    this.look(z, (u - g.r.left) * sx - z * ((g.u - g.r.left) * sx - g.view.x) / g.view.z, (v - g.r.top) * sy - z * ((g.v - g.r.top) * sy - g.view.y) / g.view.z);
   }
 
   // ------------------------------------------------------------ writing
 
-  reach() { return Math.max(16, 11 * W / (this.host.clientWidth || W)); }
+  reach() { return Math.max(16, 11 * W / (this.host.clientWidth || W)) / this.map.z; }
+
+  /** Where things are on the screen, measured afresh whenever a pen comes down; a stroke keeps to it until its end. */
+  aim(e) { const r = this.rect = this.top.canvas.getBoundingClientRect(); this.map = (e.clientY - r.top) / r.height * H < this.pin ? { z: 1, x: 0, y: 0 } : this.view; }
 
   at(e) {
-    const r = this.rect;
-    return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+    const r = this.rect, m = this.map;
+    return [((e.clientX - r.left) / r.width * W - m.x) / m.z, ((e.clientY - r.top) / r.height * H - m.y) / m.z];
   }
 
   listen() {
-    const el = this.top.canvas, stop = (e) => e.preventDefault();
+    const el = this.top.canvas, stop = (e) => e.preventDefault(), share = (e) => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     // iPadOS "Scribble" swallows Pencil strokes unless touch events are refused here.
     for (const t of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(t, stop, { passive: false });
     for (const t of ['contextmenu', 'selectstart', 'dragstart']) el.addEventListener(t, stop);
@@ -346,58 +462,91 @@ export class Board {
     el.addEventListener('pointerup', (e) => this.up(e, false));
     el.addEventListener('pointercancel', (e) => this.up(e, true));
     el.addEventListener('pointerleave', () => { if (this.pid == null && this.rubber) { this.rubber = null; this.paintTop(); } });
+    el.addEventListener('wheel', (e) => {                                      // a mouse wheel moves, a pinch on a trackpad arrives as Ctrl and wheel
+      if (this.pid != null || (!e.ctrlKey && this.view.z === 1)) return;
+      e.preventDefault(); const r = el.getBoundingClientRect(), v = this.view, line = e.deltaMode ? 20 : 1;
+      if (e.ctrlKey) this.zoomAt(v.z * Math.exp(clamp(-e.deltaY * line, -60, 60) * 0.012), ...share(e)); else this.look(v.z, v.x - e.deltaX * line * W / r.width, v.y - e.deltaY * line * H / r.height);
+    }, { passive: false });
+    let z0 = 1;                                                                // the same pinch in Safari on a Mac
+    el.addEventListener('gesturestart', (e) => { e.preventDefault(); z0 = this.view.z; });
+    el.addEventListener('gesturechange', (e) => { e.preventDefault(); if (!this.fingers.size && this.pid == null) this.zoomAt(z0 * e.scale, ...share(e)); });
   }
 
   down(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (this.opt.pointer && !this.opt.pointer(e)) return;            // palm, while a stylus is in use
+    const pen = e.pointerType === 'pen', touch = e.pointerType === 'touch';
+    const may = !!this.opt.commit && (!this.opt.pointer || this.opt.pointer(e)) && this.opt.can() && !!this.plan && !this.replaying;
+    if (pen) { this.fingers.clear(); this.grip = null; this.penAt = e.timeStamp; }                  // from now on fingers are the hand that holds it
+    if (touch && (e.timeStamp - this.penAt < 500 || wide(e) > 120)) return;
     if (this.pid != null) {
-      if (!(e.pointerType === 'pen' && this.ptype === 'touch')) return;
-      this.drop();                                                   // the palm landed first: forget it
+      if ((pen && this.ptype === 'touch') || (touch && palm(this.now, e))) this.drop();                 // the palm landed first: forget it
+      else if (touch && palm(e, this.now)) return;
+      else if (touch && this.ptype === 'touch' && (e.timeStamp - this.began < 300 || this.travel < 14)) {                    // two fingers: the first one had not really begun to write
+        const id = this.pid, first = this.now;
+        this.drop(); this.grab(id, first); this.grab(e.pointerId, e); return;
+      } else return;
     }
-    if (!this.plan || this.replaying || !this.opt.can()) { if (this.opt.refused) this.opt.refused(); return; }
+    if (this.fingers.size || !may) { this.grab(e.pointerId, e); return; }
     e.preventDefault();
-    this.pid = e.pointerId; this.ptype = e.pointerType; this.rect = this.top.canvas.getBoundingClientRect();
+    this.pid = e.pointerId; this.ptype = e.pointerType; this.aim(e); this.began = e.timeStamp; this.now = e;
     try { this.top.canvas.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
     const tool = this.opt.tool, [x, y] = this.at(e);
     this.travel = 0; this.from = [e.clientX, e.clientY];
-    if (tool.mode === 'erase') { this.erased = []; this.rubber = [x, y]; this.rub(x, y, x, y); return; }
+    if (tool.mode === 'erase' || (pen && e.buttons & 34)) { this.erased = []; this.rubber = [x, y]; this.rub(x, y, x, y); return; }        // also with the button or the other end of a pen
     const a = cellAt(this.plan, x, y), t = anchor(this.plan, a);
-    const cell = this.plan.cells[Math.max(a, 0)];
-    const z = a >= 0 ? SIZES[tool.size] : this.plan.open || !cell ? OPEN_SIZES[tool.size] : SIZES[tool.size] * cell.s / 1000;
-    this.cur = { id: uid(), by: this.me, c: tool.c, z: Math.round(z * 10) / 10, a, k: tool.k ? 1 : 0, p: [] };
-    if (!(e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== 0.5)) this.cur.s = 1;
-    this.t = t; this.sent = 0; this.sentAt = 0;
+    const cell = this.plan.cells[Math.max(a, 0)], sizes = a >= 0 ? SIZES : this.plan.open || !cell ? OPEN_SIZES : SIZES.map((v) => v * cell.s / 1000);
+    this.cur = { id: uid(), by: this.me, c: tool.c, z: Math.round(sizes[tool.size] * 10) / 10, a, k: tool.k ? 1 : 0, p: [] };
+    this.t = t; this.sent = 0; this.sentAt = 0; this.pace = sizes[1]; this.felt = false; this.f = 0.42; this.when = e.timeStamp;
     this.point(e);
-    this.paintTop();
+    this.soon();
   }
 
-  point(e) {
+  /** The pressure where the pen can feel it. Elsewhere a brush gets thinner the faster it goes, and a pen stays as it is. */
+  press(e, far) {
+    if (e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== 0.5) { this.felt = true; this.f = 1.2 * Math.pow(e.pressure, 0.75) - 0.15; }
+    else if (!this.felt && !this.cur.k) this.f = 0.5;
+    else if (!this.felt) {
+      const ms = clamp(e.timeStamp - this.when, 1, 60), slow = 1 / (1 + (far / ms / this.pace / 0.045) ** 1.5);
+      this.f += (0.2 + 0.66 * slow - this.f) * Math.min(1, ms / 50);
+    }
+    this.when = e.timeStamp;
+    return this.f;
+  }
+
+  /** last: the pen is being lifted and presses no more, so the line keeps its width. */
+  point(e, last) {
     const [x, y] = this.at(e), c = this.cur, t = this.t, n = c.p.length, r1 = (v) => Math.round(v * 10) / 10;
-    const px = r1((x - t.x) / t.u), py = r1((y - t.y) / t.u);
-    if (n && Math.hypot(px - c.p[n - 3], py - c.p[n - 2]) * t.u * this.rect.width / W < 0.7) return;
-    if (c.s && e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== 0.5) delete c.s;
-    if (n < 8900) c.p.push(px, py, Math.round((e.pressure || 0.5) * 100));
+    const px = r1((x - t.x) / t.u), py = r1((y - t.y) / t.u), far = n ? Math.hypot(px - c.p[n - 3], py - c.p[n - 2]) : 0;
+    if (n && far * t.u * this.map.z * this.rect.width / W < 0.7) return;
+    if (n < 8900) c.p.push(px, py, Math.round((last ? this.f : this.press(e, far)) * 100));
+  }
+
+  /** A brush that is lifted while it is still moving leaves a pointed end. */
+  sweepOut(p) {
+    const long = this.pace * 2.8 * clamp((0.62 - this.f) / 0.25, 0, 1);
+    for (let i = p.length - 3, d = 0; i > 0 && d < long; i -= 3) { p[i + 2] = Math.round(-17 + (p[i + 2] + 17) * d / long); d += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2]); }
   }
 
   move(e) {
+    if (e.pointerType === 'pen' && e.buttons) this.penAt = e.timeStamp;
+    const f = this.fingers.get(e.pointerId);
+    if (f) { f.x = e.clientX; f.y = e.clientY; e.preventDefault(); if (!this.pulling) this.pulling = requestAnimationFrame(() => this.drag()); return; }
     if (e.pointerId !== this.pid) {
-      if (this.pid == null && e.pointerType === 'mouse' && this.opt.tool.mode === 'erase' && this.opt.can()) {
-        this.rect = this.top.canvas.getBoundingClientRect(); this.rubber = this.at(e); this.paintTop();
-      }
+      if (this.pid == null && e.pointerType === 'mouse' && this.opt.commit && this.opt.tool.mode === 'erase' && this.opt.can()) { this.aim(e); this.rubber = this.at(e); this.soon(); }
       return;
     }
     e.preventDefault();
-    this.travel = Math.max(this.travel, Math.hypot(e.clientX - this.from[0], e.clientY - this.from[1]));
+    this.now = e; this.travel = Math.max(this.travel, Math.hypot(e.clientX - this.from[0], e.clientY - this.from[1]));
     if (this.erased) {
       const [x, y] = this.at(e), [ox, oy] = this.rubber;
       this.rubber = [x, y]; this.rub(ox, oy, x, y);
       return;
     }
     if (!this.cur) return;
-    const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-    for (const q of all.length ? all : [e]) this.point(q);
-    this.paintTop();
+    const all = e.getCoalescedEvents ? e.getCoalescedEvents() : [], end = all[all.length - 1];
+    const fits = end && Math.hypot(end.clientX - e.clientX, end.clientY - e.clientY) < 30;       // should a browser give these in other coordinates, do without
+    for (const q of fits ? all : [e]) this.point(q);
+    this.soon();
     this.stream();
   }
 
@@ -405,12 +554,22 @@ export class Board {
     const now = performance.now(), c = this.cur;
     if (!this.opt.live || now - this.sentAt < (this.opt.pace || 60) || c.p.length <= this.sent) return;
     const m = { id: c.id, o: this.sent, p: c.p.slice(this.sent), c: c.c, z: c.z, a: c.a, k: c.k };
-    if (c.s) m.s = 1;
     this.sent = c.p.length; this.sentAt = now;
     this.opt.live(m);
   }
 
   up(e, cancelled) {
+    if (e.pointerType === 'pen') this.penAt = e.timeStamp;
+    const f = this.fingers.get(e.pointerId);
+    if (f) {
+      if (this.pulling) { cancelAnimationFrame(this.pulling); this.drag(); }
+      const alone = this.fingers.size === 1 && !this.several && !(this.grip && this.grip.on && this.view.z > 1), far = Math.hypot(e.clientX - f.x0, e.clientY - f.y0);
+      this.fingers.delete(e.pointerId); this.hold();
+      if (!alone || cancelled || this.replaying) return;
+      this.aim(e); const m = far < 8 && this.plan && this.modelAt(e);
+      if (m) this.solo(m.i); else if (far > 30 && this.opt.refused) this.opt.refused(e);          // tried to write
+      return;
+    }
     if (e.pointerId !== this.pid) return;
     const touch = this.ptype === 'touch';
     if (this.erased) {
@@ -422,7 +581,7 @@ export class Board {
     }
     const c = this.cur;
     if (!c) { this.pid = null; return; }
-    if (!cancelled) this.point(e);
+    if (!cancelled) this.point(e, true);
     this.cur = null; this.pid = null;
     const tapped = this.travel < 7 && this.modelAt(e);
     if ((cancelled && touch) || tapped) {
@@ -430,6 +589,8 @@ export class Board {
       if (tapped && !cancelled) this.solo(tapped.i);
       return;
     }
+    if (c.k && !this.felt) this.sweepOut(c.p);
+    const mid = Math.floor(c.p.length / 6) * 3; this.last = [this.t.x + c.p[mid] * this.t.u, this.t.y + c.p[mid + 1] * this.t.u];
     this.record([c], []);
     this.opt.commit({ op: 'add', i: [c] });
   }
@@ -453,7 +614,7 @@ export class Board {
       }
     }
     if (ids.length) this.opt.commit({ op: 'del', ids });
-    this.paintTop();
+    this.soon();
   }
 
   // ------------------------------------------------------------ undo
@@ -490,7 +651,7 @@ export class Board {
     const list = [...this.items.values()].filter((i) => i.k !== STAMP && i.by === who && anchor(this.plan, i.a));
     if (!list.length) return false;
     this.replaying = true;
-    this.start(this.ink); this.start(this.top);
+    this.onto(this.ink, () => {}); this.onto(this.top, () => {});
     let at = 0, t0 = 0;
     const tick = (now) => {
       if (!this.replaying) return;
@@ -499,11 +660,10 @@ export class Board {
       let len = 0;
       for (let j = 3; j < i.p.length; j += 3) len += Math.hypot(i.p[j] - i.p[j - 3], i.p[j + 1] - i.p[j - 2]);
       const ms = 200 + 620 * Math.min(1.6, len * t.u / (this.plan.cells[0] ? this.plan.cells[0].s : 400));
-      const f = Math.min(1, (now - t0) / ms), ctx = this.start(this.top);
-      if (f >= 1) { this.item(this.ink, i); at++; t0 = now + 110; } else if (now >= t0) {
-        ctx.save(); ctx.translate(t.x, t.y); ctx.scale(t.u, t.u);
-        ctx.fillStyle = RED; ctx.fill(inkPath(i, Math.max(1, Math.ceil(n * f)), false)); ctx.restore();
-      }
+      const f = Math.min(1, (now - t0) / ms);
+      if (f >= 1) this.onto(this.ink, (ctx) => this.item(ctx, i), { wipe: false });
+      this.onto(this.top, (ctx) => { if (f < 1 && now >= t0) { ctx.translate(t.x, t.y); ctx.scale(t.u, t.u); ctx.fillStyle = RED; ctx.fill(inkPath(i, Math.max(1, Math.ceil(n * f)))); } });
+      if (f >= 1) { at++; t0 = now + 110; }
       if (at < list.length) this.play = requestAnimationFrame(tick);
       else { this.stopReplay(); if (done) done(); }
     };

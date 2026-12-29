@@ -48,5 +48,5 @@ Public License.
 
 
 六、程式元件
-perfect-freehand、qrcode-generator（MIT 授權）、Lucide 圖示（ISC 授權），見「MIT與ISC授權.txt」。
+qrcode-generator（MIT 授權）、Lucide 圖示（ISC 授權），見「MIT與ISC授權.txt」。
 「QR Code」是 DENSO WAVE INCORPORATED 的註冊商標。

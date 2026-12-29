@@ -1,11 +1,11 @@
 // The student's side: find the class, pick a name, get a board.
-import { $, h, fill, icon, toast, ask, keep, banner, awake, spaced, frameStyle } from './ui.js';
-import { Classroom } from './classroom.js';
-import { Dial } from './net.js';
-import { glyphsFrom } from './glyph.js';
-import { Board } from './board.js';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js';
-import { PEN } from './ink.js';
+import { $, h, fill, icon, toast, ask, keep, banner, awake, spaced, frameStyle } from './ui.js?v=2';
+import { Classroom } from './classroom.js?v=2';
+import { Dial } from './net.js?v=2';
+import { glyphsFrom } from './glyph.js?v=2';
+import { Board } from './board.js?v=2';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=2';
+import { PEN } from './ink.js?v=2';
 
 const app = $('#app');
 const WHY = {
@@ -59,8 +59,8 @@ export function start(code, note = '', pick = false) {
 // ================================================================ 教室裡
 
 function lesson(c, cls, line, code) {
-  const roomy = innerWidth >= 1180;
-  const st = { teacher: roomy, chat: roomy, tab: 'all', unread: { all: 0, T: 0 } };
+  /** look: 'mine' my board alone, 'both' the teacher's beside it and just as large, 'teacher' the teacher's alone */
+  const st = { look: keep.get('look') || (Math.min(innerWidth, innerHeight) >= 600 ? 'both' : 'mine'), chat: innerWidth >= 1500, tab: 'all', unread: { all: 0, T: 0 } };
   let board = null, frame = null, shown = '', peek = null, built = false, resting = false;
   fill(app, h('main.gate', h('p.wait', '正在進教室…')));
 
@@ -68,8 +68,10 @@ function lesson(c, cls, line, code) {
   const tray = Tray(tool, [INK.black, INK.blue, INK.green, INK.purple], () => board, { clearText: '擦掉我寫的' });
   const head = h('header.bar'), area = h('section.area'), side = h('aside.side'), main = h('div.main', tray.el, area, side);
   const me = () => cls.student(cls.me) || { name: '', c: 0 };
-  /** Whose board fills the screen: mine, or the one the teacher is showing to everybody. */
-  const onStage = () => { const g = cls.room.stage; return g && !(g.k === 'S' && g.id === cls.me) ? (g.k === 'T' ? 'T' : g.id) : null; };
+  /** Whose board fills the screen instead of mine: the one the teacher is showing to everybody, or the teacher's because I want to see it. */
+  const shownToAll = () => { const g = cls.room.stage; return g && !(g.k === 'S' && g.id === cls.me) ? (g.k === 'T' ? 'T' : g.id) : null; };
+  const onStage = () => shownToAll() || (st.look === 'teacher' ? 'T' : null);
+  const look = (v) => { st.look = v; keep.set('look', v); drawHead(); drawArea(); drawSide(); };
   const canWrite = () => !onStage() && !cls.room.set.locked;
 
   function drawHead() {
@@ -78,8 +80,9 @@ function lesson(c, cls, line, code) {
       h('button.me', { style: frameStyle(me().c), title: '換名字', onclick: async () => { if (await ask('要換名字嗎？', `現在的名字是「${me().name}」。你寫的字會留在這個名字的白板上。`, '換名字', false)) { keep.set('me.' + c.id, null); out(); start(code, '', true); } } }, h('b.kai', me().name)),
       h('span.where', h('b', r.name), r.wi >= 0 ? h('small', `第 ${r.wi + 1} 個詞，共 ${r.wn} 個`) : h('small', '自由書寫')),
       h('span.gap'),
-      h('button.act', { 'aria-pressed': String(st.teacher), title: '看老師的白板', onclick: () => { st.teacher = !st.teacher; drawSide(); drawHead(); } }, icon('eye'), h('span', '老師的白板')),
-      h('button.act', { 'aria-pressed': String(st.chat), title: '留言', onclick: () => { st.chat = !st.chat; drawSide(); drawHead(); } }, icon('chat'), h('span', '留言'), unread ? h('i.badge', String(unread)) : null),
+      h('div.seg', { role: 'group', 'aria-label': '看哪一塊白板' }, [['mine', '我的', '只看我的白板'], ['both', '並排', '我的和老師的一起看'], ['teacher', '老師', '只看老師的白板，放到最大']].map(([k, t, title]) =>
+        h('button', { title, disabled: shownToAll() === 'T', 'aria-pressed': String(k === (shownToAll() === 'T' ? 'teacher' : st.look)), onclick: () => look(k) }, t))),
+      h('button.act', { 'aria-pressed': String(st.chat), title: '留言', onclick: () => { st.chat = !st.chat; toast(''); drawSide(); drawHead(); } }, icon('chat'), h('span', '留言'), unread ? h('i.badge', String(unread)) : null),
       h('button.act.ready', { 'aria-pressed': String(done), onclick: () => cls.finish(!done) }, icon('check'), h('span', '寫好了')));
   }
 
@@ -91,10 +94,10 @@ function lesson(c, cls, line, code) {
       if (frame) frame.remove();
       const s = owner === 'T' ? null : cls.student(owner);
       frame = Frame(area, { cls: s ? '' : 'metal', style: s ? frameStyle(s.c) : null, foot: h('div.foot', h('b.kai', s ? s.name : '老師')) });
-      board = new Board(frame.sheet, staged ? { me: cls.me } : { me: cls.me, tool, pace: 110, can: canWrite, pointer: tray.pointer, onHistory: tray.history,
+      board = new Board(frame.sheet, staged ? { me: cls.me, onView: tray.view, refused: () => toast(shownToAll() ? '現在大家一起看這塊白板' : '這是老師的白板。要自己寫，請按上面的「我的」或「並排」。') } : { me: cls.me, tool, pace: 110, can: canWrite, pointer: tray.pointer, onHistory: tray.history, onView: tray.view,
         commit: (op) => { cls.ink(cls.me, op); }, live: (m) => cls.live(cls.me, m),
-        refused: () => { if (cls.room.set.locked) toast('老師說先停筆'); } });
-      tray.history(false, false);
+        refused: (e) => { if (cls.room.set.locked) toast('老師說先停筆'); else if (e.pointerType === 'touch') tray.onlyPen(); } });
+      tray.history(false, false); tray.view(1);
       board.show(cls.word, cls.room.set, cls.page(owner));
       if (cls.room.demo) board.setDemo(cls.room.demo, true);
     }
@@ -116,10 +119,10 @@ function lesson(c, cls, line, code) {
   const talk = Talk(cls, { to: () => st.tab, tabs, prompt: (card) => { if (st.tab === 'all') show(card); else card.hidden = true; } });
   const show = promptCard(cls);
   function drawSide() {
-    const t = st.teacher && onStage() !== 'T';
-    side.hidden = !t && !st.chat; app.classList.toggle('sided', !side.hidden);
+    const t = st.look === 'both' && onStage() !== 'T';
+    side.hidden = !t && !st.chat; app.classList.toggle('sided', !side.hidden); app.classList.toggle('beside', t);
     mini.hidden = !t; talk.el.hidden = !st.chat;
-    side.classList.toggle('both', t && st.chat);
+    side.classList.toggle('with', t); side.classList.toggle('both', t && st.chat);
     if (t && !peek) {
       const f = Frame(mini, { cls: 'metal', foot: h('div.foot', h('b.kai', '老師')) });
       const b = new Board(f.sheet, {});
@@ -152,6 +155,7 @@ function lesson(c, cls, line, code) {
     if (p.set || p.words) boards((b) => b.show(cls.word, cls.room.set));
     if ('demo' in p) boards((b) => b.setDemo(p.demo));
     if (p.students) { const s = me(); if (frame && !onStage()) { for (const [k, v] of Object.entries(frameStyle(s.c))) frame.el.style.setProperty(k, v); $('.foot b', frame.el).textContent = s.name; } }
+    if (p.prompt && p.prompt.t && !st.chat) { st.unread.all++; toast('老師出了一個題目，按「留言」回答'); }
     if (p.set || p.prompt || p.students) if (st.chat) talk.draw();
     drawHead(); drawArea();
   });

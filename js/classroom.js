@@ -1,6 +1,6 @@
 // The class as this device knows it, kept in step with the teacher's page over a line (see net.js).
 // Changes are shown at once, sent, and kept until the teacher's page has saved them, so a break on either side loses nothing.
-import { rand } from './net.js';
+import { rand } from './net.js?v=2';
 
 const DEVICE = rand(12);                            // this page, so that a new line can replace a dead one
 
@@ -118,7 +118,7 @@ export class Classroom {
   ink(owner, op) {
     this.apply(owner, op);
     const m = { t: 'ink', b: owner, w: this.w, op: op.op };
-    if (op.i) m.i = op.i.map(({ path, ...i }) => i);
+    if (op.i) m.i = op.i.map(({ path, box, ...i }) => i);                      // not what board.js has worked out from it
     if (op.ids) m.ids = op.ids;
     this.sure(m);
   }

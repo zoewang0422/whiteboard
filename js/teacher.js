@@ -1,16 +1,16 @@
 // The teacher's side: classes, words, options, everybody's boards.
-import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js';
-import { Classroom } from './classroom.js';
-import { Room, backup, readBackup } from './room.js';
-import { Hub, Dial, inside } from './net.js';
-import * as store from './store.js';
-import { strokes, readings, zhuyinOf } from './hanzi.js';
-import { Board, splitWord } from './board.js';
-import { GRIDS } from './layout.js';
-import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js';
-import { PEN } from './ink.js';
-import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js';
+import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=2';
+import { Classroom } from './classroom.js?v=2';
+import { Room, backup, readBackup } from './room.js?v=2';
+import { Hub, Dial, inside } from './net.js?v=2';
+import * as store from './store.js?v=2';
+import { strokes, readings, zhuyinOf } from './hanzi.js?v=2';
+import { Board, splitWord } from './board.js?v=2';
+import { GRIDS } from './layout.js?v=2';
+import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=2';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=2';
+import { PEN } from './ink.js?v=2';
+import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=2';
 
 const app = $('#app');
 const site = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -34,7 +34,7 @@ export async function home() {
   const rooms = all.filter((r) => !r.deleted).sort((a, b) => b.created - a.created), binned = all.filter((r) => r.deleted && Date.now() - r.deleted <= 30 * 864e5);
 
   const last = keep.get('last'), code = h('input#code', { inputmode: 'numeric', maxlength: 9, autocomplete: 'off', placeholder: '0000 0000', 'aria-label': '教室代碼' });
-  const student = async (c) => (await import('./student.js')).start(c);
+  const student = async (c) => (await import('./student.js?v=2')).start(c);
   const enter = () => { const c = code.value.replace(/\D/g, ''); if (/^\d{8}$/.test(c)) student(c); else { code.focus(); if (c) toast('教室代碼是 8 個數字'); } };
   code.addEventListener('input', () => { const c = code.value.replace(/\D/g, '').slice(0, 8); code.value = spaced(c); if (c.length === 8) enter(); });
   const pupil = h('form.card.pupil', { onsubmit: (e) => { e.preventDefault(); enter(); } }, h('h2', '我是學生'), h('label', { for: 'code' }, '輸入老師給你的教室代碼'), code, h('button.primary', { type: 'submit' }, '進教室'),
@@ -92,6 +92,9 @@ function help() {
   dialog('怎麼用', h('div.help',
     q('上課', '開教室，按右上角「加入教室」，讓學生用平板掃 QR code，點自己的名字。這個頁面就是教室：上課時請讓它開著，關掉的話學生會先停在原地，等你再打開。',
       '輸入詞彙按「寫上白板」，全班的小白板會一起換到這個詞。右邊的按鈕決定白板上顯示什麼：拼音、注音、範字、描紅、筆順、板底。'),
+    q('寫字', '筆、顏色、粗細都是點一下就換好。兩指撥開可以放大，兩指一起移動可以換位置；也可以按「＋」直接放大到一格，寫完按「下一格」。上面的拼音和筆順會留在原位。',
+      '用觸控筆寫過以後，手指就不會留下筆跡，只用來移動和放大白板。想用手指寫，按「手指寫」。',
+      '學生的畫面上面有「我的／並排／老師」，可以把你的白板放在旁邊一起看，或放到最大。'),
     q('用平板寫、用電腦投影', '電腦開教室接投影機，再按右上角「⋯」裡的「用我的平板開老師畫面」，掃 QR code，就能在平板上寫，投影同步出現。'),
     q('看學生寫', '按「全班白板」一次看所有人，點一塊放大，可以批改、蓋章、重播筆順，或給全班看。'),
     q('平板進不來', '先確認平板能上網。顯示「轉接」表示這個網路不讓裝置直接連線，筆跡會慢一點但可以用；想要更順，讓電腦和平板連同一個手機熱點。',
@@ -315,9 +318,9 @@ function classPage(cls, { hub, room, line, invite, end }) {
     if (wall) { drawWall(); drawChip(); return; }
     const owner = st.zoom || 'T', s = st.zoom && cls.student(st.zoom), tray = st.zoom ? trayMark : trayOwn;
     frame = Frame(area, { cls: s ? '' : 'metal', style: s ? frameStyle(s.c) : null, foot: s ? h('div.foot', h('button.plain', { onclick: () => turn('wall') }, icon('left'), '全班'), h('b.kai', s.name), h('span.flags')) : null });
-    board = new Board(frame.sheet, { me: 'T', tool: st.zoom ? mark : own, pace: 40, can: () => true, pointer: tray.pointer, onHistory: tray.history,
+    board = new Board(frame.sheet, { me: 'T', tool: st.zoom ? mark : own, pace: 40, can: () => true, pointer: tray.pointer, refused: tray.onlyPen, onHistory: tray.history, onView: tray.view,
       commit: (op) => cls.ink(owner, op), live: (m) => cls.live(owner, m), onDemo: () => { if (cls.room.demo) drawDemo(); } });
-    tray.history(false, false);
+    tray.history(false, false); tray.view(1);
     board.show(word(), set(), cls.page(owner));
     if (cls.room.demo) board.setDemo(cls.room.demo, true);
     drawFlags(); drawChip();

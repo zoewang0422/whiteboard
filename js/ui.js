@@ -1,5 +1,5 @@
 // Small helpers for building the page. Everything people typed goes in as text, never as markup.
-import { ICONS } from './icons.js';
+import { ICONS } from './icons.js?v=2';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -37,6 +37,14 @@ document.addEventListener('pointerdown', (e) => { clearTimeout(over); held = e.t
 document.addEventListener('click', () => { clearTimeout(over); held = null; over = setTimeout(settle); }, true);
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { clearTimeout(over); over = setTimeout(settle, 350); }, true);
 
+/** For tools that are changed all the time: they answer as soon as they are touched. A pen on glass often slides a little, and that would not count as a click. */
+export function quick(el, f) {
+  let done = false;
+  el.addEventListener('pointerdown', (e) => { if (e.button || el.disabled) return; done = true; addEventListener('pointerup', () => setTimeout(() => { done = false; }, 400), { once: true }); f(e); });
+  el.addEventListener('click', (e) => { if (!done) f(e); });                   // from the keyboard, or a screen reader
+  return el;
+}
+
 /** Replace what is inside el. */
 export function fill(el, ...kids) {
   if (held && held !== el && el.contains(held)) { late.set(el, kids); return el; }
@@ -55,6 +63,7 @@ export const icon = (name) => svg(ICONS[name] || '', '0 0 24 24', 'ic');
 let toastTimer;
 export function toast(text) {
   let t = $('#toast');
+  if (!text) { if (t) t.classList.remove('on'); return; }                       // no longer needed
   if (!t) document.body.append(t = h('div#toast', { role: 'status', 'aria-live': 'polite' }));
   t.textContent = text; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3600);
@@ -113,6 +122,7 @@ export const keep = {
 export function followKeyboard(app) {
   const vv = window.visualViewport;
   if (!vv) return;
+  let was = false;
   const go = () => {
     const covered = window.innerHeight - vv.height > 120 && Math.abs(vv.scale - 1) < 0.02;
     const at = document.activeElement || document.body, mark = (name, on) => app.classList.toggle(name, covered && !!on);
@@ -122,7 +132,8 @@ export function followKeyboard(app) {
     root.setProperty('--vh', covered ? vv.height + 'px' : ''); root.setProperty('--vt', covered ? vv.offsetTop + 'px' : '');
     mark('typing', at.closest('.side')); mark('asking', at.closest('.prompt')); mark('fixing', at.closest('.fixer'));
     mark('short', vv.height < 430); mark('tiny', vv.height < 230);
-    if (!covered) return;
+    if (!covered) { if (was) window.scrollTo(0, 0); was = false; return; }            // iPads can leave the page shifted after typing
+    was = true;
     if (at.matches('input, textarea')) (at.closest('.fixer, .prompt, .self') || at).scrollIntoView({ block: 'nearest' });
     window.scrollTo(0, 0);
   };

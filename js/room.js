@@ -1,9 +1,9 @@
 // One class: who is in it, what is on the boards, what has been said. It lives in the teacher's page. Everybody, the teacher's
 // own screen included, sends it messages and is told what changed. What comes from other devices is checked here.
-import { GRIDS } from './layout.js';
-import { rand } from './net.js';
-import { strokes } from './hanzi.js';
-import * as store from './store.js';
+import { GRIDS } from './layout.js?v=2';
+import { rand } from './net.js?v=2';
+import { strokes } from './hanzi.js?v=2';
+import * as store from './store.js?v=2';
 
 const MOST = { students: 80, words: 200, strokes: 3000, msgs: 1000 };
 const START = { grid: 'mi', reps: 2, pinyin: false, zhuyin: false, model: true, trace: false, steps: false, std: 'tw', locked: false, chat: true, join: true };
@@ -29,7 +29,6 @@ function cleanStroke(o, by) {
   if (!id) return null;
   const s = { id, by, k, c: /^#[0-9a-fA-F]{6}$/.test(o.c) ? o.c : '#1c2622', z: num(o.z, 1, 600, 40), a: Number.isInteger(o.a) && o.a >= -1 && o.a < 5000 ? o.a : -1, p: o.p.map((v) => Math.round(v * 10) / 10) };
   if (k === 2) { s.x = clean(o.x, 8); s.p = s.p.slice(0, 3); }
-  if (o.s) s.s = 1;                                                            // finger or mouse: width follows the speed
   return s;
 }
 const cleanReadings = (r, n) => Array.from({ length: n }, (_, i) => { const o = (Array.isArray(r) && r[i]) || {}; return { p: clean(o.p, 12), z: clean(o.z, 8) }; });
@@ -266,7 +265,7 @@ export class Room {
   onLive(c, m) {
     const owner = c.role === 'S' ? c.sid : m.b;
     if (m.w !== this.cur || !Array.isArray(m.p) || m.p.length > 3000 || (owner !== 'T' && !this.students.has(owner))) return;
-    const s = J({ t: 'live', b: owner, w: this.cur, id: clean(String(m.id || ''), 24), o: num(m.o, 0, 30000), p: m.p.map((v) => num(v, -30000, 30000)), c: clean(m.c, 7), z: num(m.z, 1, 600, 30), a: num(m.a, -1, 5000, -1), k: m.k ? 1 : 0, s: m.s ? 1 : 0, by: c.sid });
+    const s = J({ t: 'live', b: owner, w: this.cur, id: clean(String(m.id || ''), 24), o: num(m.o, 0, 30000), p: m.p.map((v) => num(v, -30000, 30000)), c: clean(m.c, 7), z: num(m.z, 1, 600, 30), a: num(m.a, -1, 5000, -1), k: m.k ? 1 : 0, by: c.sid });
     for (const x of this.conns) if (x !== c && !x.line.slow && this.sees(x, owner)) x.push(s);
   }
 

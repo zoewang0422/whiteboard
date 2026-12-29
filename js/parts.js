@@ -1,67 +1,66 @@
 // Pieces both the teacher's and the students' pages use: pen tray, board frame, message panel.
-import { h, fill, icon, svg, pop, toast, ask, keep, FRAMES } from './ui.js';
-import { W, H } from './layout.js';
-import { PEN, BRUSH } from './ink.js';
+import { h, fill, icon, svg, quick, toast, ask, keep, FRAMES } from './ui.js?v=2';
+import { W, H } from './layout.js?v=2';
+import { PEN, BRUSH } from './ink.js?v=2';
 
 export const INK = { black: '#1c2622', blue: '#1f5fbf', green: '#1b8a4b', purple: '#7a3fb0', red: '#d23c2c' };
-const INK_NAME = { '#1c2622': '黑筆', '#1f5fbf': '藍筆', '#1b8a4b': '綠筆', '#7a3fb0': '紫筆', '#d23c2c': '紅筆' };
+const INK_NAME = { '#1c2622': '黑色', '#1f5fbf': '藍色', '#1b8a4b': '綠色', '#7a3fb0': '紫色', '#d23c2c': '紅色' };
 
-const marker = (c) => svg(`<path d="M0 5h36v14H0z" fill="#f7f9f7"/><path d="M0 14h36v5H0z" fill="#cbd5cf"/>
-  <rect x="33" y="3.5" width="27" height="17" rx="4.5" fill="${c}"/><path d="M33 15.5h27v.5a4.5 4.5 0 0 1-4.5 4.5h-18A4.5 4.5 0 0 1 33 16z" fill="#000" opacity=".22"/>
-  <rect x="37" y="5.5" width="19" height="2.6" rx="1.3" fill="#fff" opacity=".45"/>`, '0 0 64 24', 'marker');
-const rubber = () => svg(`<rect x="4" y="3" width="44" height="11" rx="3" fill="#e9eeeb"/><path d="M4 9h44v2a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="#c3cec8"/>
-  <path d="M6 14h40v5a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="#56677a"/><path d="M6 18h40v1a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="#3e4c5b"/>`, '0 0 52 24', 'rubber');
-const wave = (width, brush) => svg(brush
-  ? '<path d="M4 17C10 5 16 4 21 11s10 8 23-4c-9 14-19 16-25 9S9 9 4 17z" fill="currentColor"/>'
-  : `<path d="M5 16C11 5 17 5 22 11s11 7 20-4" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round"/>`, '0 0 48 22', 'wave');
+const MARKER = `<path d="M0 5h36v14H0z" fill="#f7f9f7"/><path d="M0 14h36v5H0z" fill="#cbd5cf"/><rect class="dyed" x="33" y="3.5" width="27" height="17" rx="4.5"/>
+  <path d="M33 15.5h27v.5a4.5 4.5 0 0 1-4.5 4.5h-18A4.5 4.5 0 0 1 33 16z" fill="#000" opacity=".22"/><rect x="37" y="5.5" width="19" height="2.6" rx="1.3" fill="#fff" opacity=".45"/>`;
+const BRUSH_PEN = `<path d="M0 7h33v10H0z" fill="#e0b87a"/><path d="M0 13.4h33V17H0z" fill="#b98a4c"/><path d="M33 5.6h6.5v12.8H33z" fill="#5a3b25"/>
+  <path class="dyed" d="M39.500 6.400C47 3.500 54 6.200 63 12.400c-9 5-16 7.600-23.500 5.200z"/><path d="M41 7.800c5-1.500 9-.4 14 2.600" fill="none" stroke="#fff" stroke-width="1.500" stroke-linecap="round" opacity=".4"/>`;
+const RUBBER = `<path d="M8 3h46a4 4 0 0 1 4 4v6H4V7a4 4 0 0 1 4-4z" fill="#e9eeeb"/><path d="M4 10h54v3H4z" fill="#c3cec8"/><path d="M4 13h54v4a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#56677a"/><path d="M4 17a4 4 0 0 0 4 4h46a4 4 0 0 0 4-4z" fill="#3e4c5b"/>`;
 
 /**
- * The pens. tool is shared with the board; board() gives the board they act on.
- * Once a stylus has touched this device, fingers and palms no longer draw unless the hand button is on.
+ * The pens. tool is shared with the board; board() gives the board they act on. Everything is there to be touched once.
+ * Once a stylus has touched this device, fingers and palms no longer draw unless the hand button is on; they move the board instead.
  */
 export function Tray(tool, colours, board, { clearText }) {
-  const el = h('aside.tray', { 'aria-label': '筆和工具' }), pens = h('div.pens', { role: 'group', 'aria-label': '筆' });
-  const touch = { pen: keep.get('stylus', false), finger: keep.get('finger', false), at: 0, told: 0 };
-  const redraw = () => {
-    fill(pens, colours.map((c) => h('button.pen', { 'aria-label': INK_NAME[c], title: INK_NAME[c], 'aria-pressed': String(tool.mode === 'pen' && tool.c === c),
-      onclick: () => { tool.mode = 'pen'; tool.c = c; redraw(); } }, marker(c))));
-    er.setAttribute('aria-pressed', String(tool.mode === 'erase'));
-    fill(nib, wave([2.5, 4.5, 7][tool.size], tool.k === BRUSH), h('span', tool.k === BRUSH ? '毛筆' : ['細', '中', '粗'][tool.size]));
-    hand.hidden = !touch.pen;
-    hand.setAttribute('aria-pressed', String(touch.finger));
-  };
-  const nib = h('button.tool', { title: '筆觸', 'aria-label': '筆觸：粗細和筆的種類', 'aria-haspopup': 'true', onclick: () => {
-    const body = h('div.nibs'), show = () => fill(body,
-      h('div.seg.light', [[PEN, '簽字筆'], [BRUSH, '毛筆']].map(([k, t]) => h('button', { 'aria-pressed': String(tool.k === k), onclick: () => { tool.k = k; save(); show(); } }, t))),
-      h('div.sizes', [0, 1, 2].map((s) => h('button', { 'aria-pressed': String(tool.size === s), onclick: () => { tool.size = s; save(); show(); } }, wave([2.5, 4.5, 7][s], false), h('span', ['細', '中', '粗'][s])))));
-    const save = () => { tool.mode = 'pen'; keep.set('nib', [tool.k, tool.size]); redraw(); };
-    show(); pop(nib, body);
-  } });
-  const er = h('button.tool', { title: '擦掉整筆', 'aria-label': '板擦，碰到哪一筆就擦掉哪一筆', onclick: () => { tool.mode = tool.mode === 'erase' ? 'pen' : 'erase'; redraw(); } }, rubber(), h('span', '板擦'));
-  const undo = h('button.tool.half', { title: '上一步', 'aria-label': '上一步', disabled: true, onclick: () => board().undo() }, icon('undo'));
-  const redo = h('button.tool.half', { title: '下一步', 'aria-label': '下一步', disabled: true, onclick: () => board().redo() }, icon('redo'));
+  const touch = { pen: keep.get('stylus', false), finger: keep.get('finger', false), told: 0 };
+  const b = (spec, label, f, ...kids) => quick(h('button' + spec, { 'aria-label': label, title: label }, ...kids), f);
+  const pick = (change) => () => { Object.assign(tool, change); keep.set('nib', [tool.k, tool.size]); redraw(); };
+  const pen = (cls, text, pic, f) => b('.pen.' + cls, text, f, svg(pic, '0 0 64 24', 'lying'), h('span', text));
+  const marker = pen('p0', '簽字筆', MARKER, pick({ mode: 'pen', k: PEN })), brush = pen('p1', '毛筆', BRUSH_PEN, pick({ mode: 'pen', k: BRUSH }));
+  const er = pen('er', '板擦', RUBBER, () => pick({ mode: tool.mode === 'erase' ? 'pen' : 'erase' })()); er.title = '擦掉整筆';
+  const dyes = colours.map((c) => [c, b('.dye', INK_NAME[c], pick({ mode: 'pen', c }), h('i', { style: { '--c': c } }))]);
+  const nibs = [0, 1, 2].map((s) => b('.nib.n' + s, ['細', '中', '粗'][s], pick({ mode: 'pen', size: s }), h('i')));
+  const undo = b('.tool.half', '上一步', () => board().undo(), icon('undo')), redo = b('.tool.half', '下一步', () => board().redo(), icon('redo'));
+  const far = b('.tool.half', '縮小', () => board().zoom(-1), icon('minus')), near = b('.tool.half', '放大來寫', () => board().zoom(1), icon('plus'));
+  const all = b('.tool.half.zoom', '看整塊白板', () => board().zoom(0)), next = b('.tool.half.zoom', '下一格', () => board().next(), '下一格');
   const clear = h('button.tool', { title: clearText, onclick: () => board().clearMine() }, icon('trash'), h('span', '全擦'));
   const hand = h('button.tool', { title: '手指也能寫', onclick: () => {
     touch.finger = !touch.finger; keep.set('finger', touch.finger); redraw();
-    toast(touch.finger ? '手指和觸控筆都能寫' : '只有觸控筆能寫，手掌放在螢幕上也沒關係');
-  } }, icon('hand'), h('span', '手指'));
+    toast(touch.finger ? '手指和觸控筆都能寫' : '只有觸控筆能寫，手指用來移動和放大白板');
+  } }, icon('hand'), h('span', '手指寫'));
   const swap = h('button.tool.quiet', { title: '工具換到另一邊', 'aria-label': '工具換到另一邊（左手寫字用）', onclick: () => {
     const v = !document.body.classList.contains('lefty'); document.body.classList.toggle('lefty', v); keep.set('lefty', v);
   } }, icon('swap'));
+  const el = h('aside.tray', { 'aria-label': '筆和工具' }, h('div.pens', marker, brush, er), h('div.dyes', dyes.map((d) => d[1])), h('div.nibs', nibs), h('div.pair', undo, redo), h('div.view', h('div.pair', far, near), h('div.pair', all, next)), h('div.pair', clear, hand), swap);
+  const on = (x, v) => x.setAttribute('aria-pressed', String(v));
+  /** Only marks what is chosen; nothing is replaced, so no touch is ever lost. */
+  function redraw() {
+    const p = tool.mode === 'pen';
+    el.style.setProperty('--dye', tool.c);
+    on(marker, p && tool.k === PEN); on(brush, p && tool.k === BRUSH); on(er, !p);
+    for (const [c, x] of dyes) on(x, tool.c === c);
+    nibs.forEach((x, s) => on(x, tool.size === s));
+    hand.hidden = !touch.pen; on(hand, touch.finger);
+  }
+  const view = (z) => { all.textContent = Math.round(z * 100) + '%'; far.disabled = all.disabled = next.disabled = z <= 1; near.disabled = z >= 6; };
+  const history = (u, r) => { undo.disabled = !u; redo.disabled = !r; };
   document.body.classList.toggle('lefty', keep.get('lefty', false));
-  el.append(pens, nib, er, h('div.pair', undo, redo), clear, hand, swap);
-  const nibs = keep.get('nib'); if (Array.isArray(nibs)) { tool.k = nibs[0] ? BRUSH : PEN; tool.size = [0, 1, 2].includes(nibs[1]) ? nibs[1] : 1; }
-  redraw();
+  const last = keep.get('nib'); if (Array.isArray(last)) { tool.k = last[0] ? BRUSH : PEN; tool.size = [0, 1, 2].includes(last[1]) ? last[1] : 1; }
+  redraw(); view(1); history(false, false);
   return {
-    el, redraw,
-    history(u, r) { undo.disabled = !u; redo.disabled = !r; },
-    /** For Board opt.pointer: may this touch draw? */
+    el, redraw, history, view,
+    /** For Board opt.pointer: may this touch write? */
     pointer(e) {
-      if (e.pointerType === 'pen') { touch.at = Date.now(); if (!touch.pen) { touch.pen = true; keep.set('stylus', true); redraw(); } return true; }
-      if (e.pointerType !== 'touch' || !touch.pen || touch.finger) return true;
-      if (Date.now() - touch.at > 9000 && Date.now() - touch.told > 20000) { touch.told = Date.now(); toast('現在只收觸控筆。想用手指寫，請按「手指」。'); }
-      return false;
+      if (e.pointerType === 'pen' && !touch.pen) { touch.pen = true; keep.set('stylus', true); redraw(); }
+      return e.pointerType !== 'touch' || !touch.pen || touch.finger;
     },
+    /** A finger tried to write although only the stylus may. */
+    onlyPen() { if (Date.now() - touch.told > 15000) { touch.told = Date.now(); toast('現在只收觸控筆。想用手指寫，請按「手指寫」。'); } },
   };
 }
 
