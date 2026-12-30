@@ -196,3 +196,5 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: #
 @media (max-width: 899px) { .short.typing .main > .area, .short.typing .main > .tray, .short.typing .main > .opts { display: none; } .short.typing .side { height: 100%; } }
 @media (max-width: 599px) { .typing .main > .tray, .typing .main > .opts { display: none; } .typing .main > .area { min-height: 0; flex: 0 0 36%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; } .range input { width: 92px; text-align: center; font-size: 20px; }

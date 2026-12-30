@@ -1,11 +1,10 @@
-// Photos and PDF files become pages for the board: each page one JPEG, large for direct lines and small for relayed ones.
+// Photos, PDF and PowerPoint files become pages for the board: each page one JPEG, large for direct lines and small for relayed ones.
 const CMAPS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';               // only for PDF files that did not bring their own fonts
 const LONG = 2200, SHORT = 1100, MOST = 1.3e6, PIECE = 90000;                  // pixels on the long side; characters of one page, and of one piece
-const PDF_PAGES = 60;
 
 /** Something to tell the teacher about a file. */
 export class Refused extends Error {}
-const kind = (f) => (/\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf' : f.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|svg)$/i.test(f.name) ? 'photo' : '');
+const kind = (f) => (/\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf' : /\.(pptx|ppsx|pptm|ppsm)$/i.test(f.name) ? 'slides' : f.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|svg)$/i.test(f.name) ? 'photo' : '');
 const title = (f) => { const n = f.name.replace(/\.[^.]+$/, '').trim(); return !n || /^(image|img|dsc|dscn|pxl|photo|p?\d+)[\s_\-()\d]*$/i.test(n) ? '' : n; };
 
 function paint(w, h, long, draw) {
@@ -40,7 +39,7 @@ async function photo(f) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function* pdf(f) {
+async function* pdf(f, pick) {
   let lib;
   try { lib = await import('../vendor/pdfjs/pdf.min.mjs'); } catch (e) { throw new Refused('讀 PDF 的工具沒有載入，請確認網路或更新瀏覽器'); }
   lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -48,22 +47,46 @@ async function* pdf(f) {
   try {
     let doc;
     try { doc = await task.promise; } catch (e) { throw new Refused(e && e.name === 'PasswordException' ? `「${f.name}」有密碼，請先另存成沒有密碼的 PDF` : `「${f.name}」打不開，檔案可能壞了`); }
-    const of = Math.min(doc.numPages, PDF_PAGES);
-    for (let i = 1; i <= of; i++) {
-      const p = await doc.getPage(i), one = p.getViewport({ scale: 1 }), viewport = p.getViewport({ scale: LONG / Math.max(one.width, one.height) });
+    const [from, to] = await pick(doc.numPages);
+    for (let n = from; n <= to; n++) {
+      const p = await doc.getPage(n), one = p.getViewport({ scale: 1 }), viewport = p.getViewport({ scale: LONG / Math.max(one.width, one.height) });
       const c = paint(viewport.width, viewport.height, LONG);
       await p.render({ canvasContext: c.getContext('2d'), viewport }).promise;
       p.cleanup();
-      yield { ...page(c, c.width, c.height), i, of, left: doc.numPages - of };
+      yield { ...page(c, c.width, c.height), i: n - from + 1, of: to - from + 1 };
       c.width = c.height = 0;                                                  // tablets have little room for pictures
     }
   } finally { task.destroy(); }
 }
 
-/** What was chosen, as sets of pages: every PDF is a set of its own, photos put in together are one. */
+/** PowerPoint: drawn in a hidden page of its own, see js/slides.js. */
+async function* slides(f, pick) {
+  const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+  if (head[0] === 0xd0 && head[1] === 0xcf) throw new Refused(`「${f.name}」有密碼，請先另存成沒有密碼的檔案`);
+  const frame = document.createElement('iframe');
+  Object.assign(frame, { src: 'slides.html?v=4', title: '投影片', tabIndex: -1 }); frame.setAttribute('aria-hidden', 'true');
+  Object.assign(frame.style, { position: 'fixed', left: '0', top: '0', width: '1600px', height: '1200px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
+  try {
+    await new Promise((ok) => { frame.onload = ok; setTimeout(ok, 60000); document.body.append(frame); });
+    const open = frame.contentWindow && frame.contentWindow.openSlides;
+    if (!open) throw new Refused('讀 PowerPoint 的工具沒有載入，請確認網路或更新瀏覽器');
+    let deck;
+    try { deck = await open(f); if (!deck.count) throw new Error('no slides'); } catch (e) { console.error(e); throw new Refused(`「${f.name}」打不開，檔案可能壞了。可以先另存成 PDF 再放進來`); }
+    const [from, to] = await pick(deck.count);
+    for (let n = from; n <= to; n++) {
+      const at = { i: n - from + 1, of: to - from + 1, n };
+      let p = null;
+      try { const c = await deck.draw(n - 1, LONG); p = page(c, c.width, c.height); c.width = c.height = 0; } catch (e) { console.error(e); }
+      yield p ? { ...p, ...at } : { ...at, lost: true };
+    }
+  } finally { frame.remove(); }
+}
+
+/** What was chosen, as sets of pages: every PDF or PowerPoint file is a set of its own, photos put in together are one.
+ *  pages(pick): pick(how many there are) answers [first, last], counted from 1. */
 export function sets(files) {
   const all = [...files], photos = all.filter((f) => kind(f) === 'photo'), out = [];
-  if (photos.length) out.push({ name: (photos.length === 1 && title(photos[0])) || '照片', async* pages() { for (let i = 0; i < photos.length; i++) yield { ...await photo(photos[i]), i: i + 1, of: photos.length, left: 0 }; } });
-  for (const f of all) if (kind(f) === 'pdf') out.push({ name: title(f) || 'PDF', pages: () => pdf(f) });
+  if (photos.length) out.push({ name: (photos.length === 1 && title(photos[0])) || '照片', async* pages() { for (let i = 0; i < photos.length; i++) yield { ...await photo(photos[i]), i: i + 1, of: photos.length }; } });
+  for (const f of all) { const k = kind(f); if (k === 'pdf' || k === 'slides') out.push({ name: title(f) || (k === 'pdf' ? 'PDF' : '投影片'), pages: (pick) => (k === 'pdf' ? pdf : slides)(f, pick) }); }
   return { sets: out, others: all.filter((f) => !kind(f)).map((f) => f.name) };
 }

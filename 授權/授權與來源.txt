@@ -50,4 +50,6 @@ Public License.
 六、程式元件
 qrcode-generator（MIT 授權）、Lucide 圖示（ISC 授權），見「MIT與ISC授權.txt」。
 PDF.js 4.10.38（pdfjs-dist，Mozilla，Apache License 2.0，全文見 vendor/pdfjs/LICENSE），檔案沒有修改。
+pptx-renderer 1.4.0（@aiden0z/pptx-renderer，Apache License 2.0，全文見 vendor/pptx/LICENSE）https://github.com/aiden0z/pptx-renderer ，
+檔案沒有修改，只改了檔名。裡面包含的其他元件（JSZip、ECharts、mtx-decompressor 等）和授權見 vendor/pptx/THIRD_PARTY_NOTICES.md。
 「QR Code」是 DENSO WAVE INCORPORATED 的註冊商標。

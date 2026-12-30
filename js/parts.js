@@ -1,7 +1,7 @@
 // Pieces both the teacher's and the students' pages use: pen tray, board frame, message panel.
-import { h, fill, icon, svg, quick, toast, ask, keep, FRAMES } from './ui.js?v=3';
-import { W, H } from './layout.js?v=3';
-import { PEN, BRUSH } from './ink.js?v=3';
+import { h, fill, icon, svg, quick, toast, ask, keep, FRAMES } from './ui.js?v=4';
+import { W, H } from './layout.js?v=4';
+import { PEN, BRUSH } from './ink.js?v=4';
 
 export const INK = { black: '#1c2622', blue: '#1f5fbf', green: '#1b8a4b', purple: '#7a3fb0', red: '#d23c2c' };
 const INK_NAME = { '#1c2622': '黑色', '#1f5fbf': '藍色', '#1b8a4b': '綠色', '#7a3fb0': '紫色', '#d23c2c': '紅色' };

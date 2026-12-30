@@ -1,6 +1,6 @@
 // The class as this device knows it, kept in step with the teacher's page over a line (see net.js).
 // Changes are shown at once, sent, and kept until the teacher's page has saved them, so a break on either side loses nothing.
-import { rand } from './net.js?v=3';
+import { rand } from './net.js?v=4';
 
 const DEVICE = rand(12);                            // this page, so that a new line can replace a dead one
 

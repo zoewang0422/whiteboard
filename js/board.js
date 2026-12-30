@@ -1,7 +1,7 @@
 // One whiteboard: background, reference strip, handwriting, live strokes and stroke-order demonstrations.
-import { W, H, plan, anchor, cellAt } from './layout.js?v=3';
-import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js?v=3';
-import { inkPath, box, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js?v=3';
+import { W, H, plan, anchor, cellAt } from './layout.js?v=4';
+import { loadGlyphs, glyph, strokeCount, fillGlyph, fillStroke, fillPartial, strokeTime } from './glyph.js?v=4';
+import { inkPath, box, hits, PEN, STAMP, SIZES, OPEN_SIZES } from './ink.js?v=4';
 
 const DARK = '#1c2622', RED = '#d23c2c', LINE = '#df7466', FAINT = '#efb9b1', TRACE = 'rgba(210, 60, 44, .24)';
 export const KAI = 'Iansui, "Kaiti TC", BiauKai, "DFKai-SB", KaiTi, serif';

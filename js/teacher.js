@@ -1,18 +1,18 @@
 // The teacher's side: classes, words, options, everybody's boards.
-import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=3';
-import { Classroom } from './classroom.js?v=3';
-import { Room, backup, readBackup } from './room.js?v=3';
-import { Hub, Dial, inside } from './net.js?v=3';
-import { rand } from './net.js?v=3';
-import { sets, Refused } from './photo.js?v=3';
-import * as store from './store.js?v=3';
-import { strokes, readings, zhuyinOf } from './hanzi.js?v=3';
-import { Board, splitWord } from './board.js?v=3';
-import { GRIDS } from './layout.js?v=3';
-import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=3';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=3';
-import { PEN } from './ink.js?v=3';
-import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=3';
+import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=4';
+import { Classroom } from './classroom.js?v=4';
+import { Room, backup, readBackup } from './room.js?v=4';
+import { Hub, Dial, inside } from './net.js?v=4';
+import { rand } from './net.js?v=4';
+import { sets, Refused } from './photo.js?v=4';
+import * as store from './store.js?v=4';
+import { strokes, readings, zhuyinOf } from './hanzi.js?v=4';
+import { Board, splitWord } from './board.js?v=4';
+import { GRIDS } from './layout.js?v=4';
+import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=4';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=4';
+import { PEN } from './ink.js?v=4';
+import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=4';
 
 const app = $('#app');
 const site = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -36,7 +36,7 @@ export async function home() {
   const rooms = all.filter((r) => !r.deleted).sort((a, b) => b.created - a.created), binned = all.filter((r) => r.deleted && Date.now() - r.deleted <= 30 * 864e5);
 
   const last = keep.get('last'), code = h('input#code', { inputmode: 'numeric', maxlength: 9, autocomplete: 'off', placeholder: '0000 0000', 'aria-label': '教室代碼' });
-  const student = async (c) => (await import('./student.js?v=3')).start(c);
+  const student = async (c) => (await import('./student.js?v=4')).start(c);
   const enter = () => { const c = code.value.replace(/\D/g, ''); if (/^\d{8}$/.test(c)) student(c); else { code.focus(); if (c) toast('教室代碼是 8 個數字'); } };
   code.addEventListener('input', () => { const c = code.value.replace(/\D/g, '').slice(0, 8); code.value = spaced(c); if (c.length === 8) enter(); });
   const pupil = h('form.card.pupil', { onsubmit: (e) => { e.preventDefault(); enter(); } }, h('h2', '我是學生'), h('label', { for: 'code' }, '輸入老師給你的教室代碼'), code, h('button.primary', { type: 'submit' }, '進教室'),
@@ -94,8 +94,9 @@ function help() {
   dialog('怎麼用', h('div.help',
     q('上課', '開教室，按右上角「加入教室」，讓學生用平板掃 QR code，點自己的名字。這個頁面就是教室：上課時請讓它開著，關掉的話學生會先停在原地，等你再打開。',
       '輸入詞彙按「寫上白板」，全班的小白板會一起換到這個詞。右邊的按鈕決定白板上顯示什麼：拼音、注音、範字、描紅、筆順、板底。'),
-    q('照片和檔案', '按「照片、檔案」選照片或 PDF，也可以直接拖進來，或複製圖片後貼上。全班的小白板會一起出現同一張，每個人在自己的那一份上寫，你在「全班白板」看得到大家寫的。',
-      '想讓大家寫在同一張上，按右邊的「寫同一張」。PDF 有很多頁的話，按上面的箭頭換頁，全班會跟著換。Word 和 PowerPoint 請先另存成 PDF。'),
+    q('照片和檔案', '按「照片、檔案」選照片、PDF 或 PowerPoint（pptx），也可以直接拖進來，或複製圖片後貼上。全班的小白板會一起出現同一張，每個人在自己的那一份上寫，你在「全班白板」看得到大家寫的。',
+      '想讓大家寫在同一張上，按右邊的「寫同一張」。有很多頁的話，按上面的箭頭換頁，全班會跟著換。',
+      'PowerPoint 會變成一張一張的圖片：動畫不會動，原本點了才出現的答案也會直接看到，隱藏的投影片不會放上去。樣子跟原本差太多的話，另存成 PDF 再放進來最準。Word 請先另存成 PDF。'),
     q('寫字', '筆、顏色、粗細都是點一下就換好。兩指撥開可以放大，兩指一起移動可以換位置；也可以按「＋」直接放大到一格，寫完按「下一格」。上面的拼音和筆順會留在原位。',
       '用觸控筆寫過以後，手指就不會留下筆跡，只用來移動和放大白板。想用手指寫，按「手指寫」。',
       '學生的畫面上面有「我的／並排／老師」，可以把你的白板放在旁邊一起看，或放到最大。'),
@@ -202,37 +203,59 @@ function classPage(cls, { hub, room, line, invite, end }) {
   } }, input, h('button.primary', { type: 'submit' }, '寫上白板'));
   const tabs = h('div.tabs', { role: 'group', 'aria-label': '詞彙' });
   const demoBar = h('div.demo');
-  const chooser = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', multiple: true, hidden: true, onchange: () => { putIn([...chooser.files]); chooser.value = ''; } });
-  const put = h('button.act.put', { title: '放照片或 PDF，讓全班在上面寫', onclick: () => chooser.click() }, icon('image'), h('span', '照片、檔案'));
+  const chooser = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf,.pptx,.ppsx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation', multiple: true, hidden: true, onchange: () => { putIn([...chooser.files]); chooser.value = ''; } });
+  const put = h('button.act.put', { title: '放照片、PDF 或 PowerPoint，讓全班在上面寫', onclick: () => chooser.click() }, icon('image'), h('span', '照片、檔案'));
   words.append(form, put, chooser, tabs, demoBar);
 
   // ---- photos and files
   let putting = false;
   const pagesOf = (g) => cls.room.words.filter((w) => w.pic && w.g === g);
+  /** A long file: which pages? Answers [first, last]; nothing chosen gives an empty range. */
+  function which(name, n, room) {
+    if (room < 1) throw new Refused('一間教室最多放 200 頁照片和檔案，請先刪掉一些');
+    if (n <= 20 && n <= room) return [1, n];
+    return new Promise((done) => {
+      let answer = [1, 0];
+      const field = (id, value) => h('input', { id, type: 'number', inputmode: 'numeric', min: 1, max: n, value });
+      const a = field('pageFrom', 1), b = field('pageTo', Math.min(n, room)), why = h('p.err', { role: 'alert' });
+      const go = (e) => {
+        e.preventDefault();
+        const x = Math.round(Number(a.value)), y = Math.round(Number(b.value));
+        if (!(x >= 1 && y >= x && y <= n)) { why.textContent = `請填 1 到 ${n}，前面的數字不能比後面大`; return; }
+        if (y - x + 1 > room) { why.textContent = `這間教室只剩 ${room} 頁的空間，請少選一些`; return; }
+        answer = [x, y]; d.close();
+      };
+      const d = dialog('要放哪幾頁？', h('form', { onsubmit: go }, h('p', `「${name}」一共有 ${n} 頁。只放今天要用的，會快很多。`),
+        h('div.range', h('label', { for: 'pageFrom' }, '從第'), a, h('label', { for: 'pageTo' }, '頁到第'), b, h('span', '頁')), why,
+        h('div.row.end', h('button', { type: 'button', onclick: () => d.close() }, '取消'), h('button.primary', { type: 'submit' }, '放上白板'))), { cls: 'small', onclose: () => done(answer) });
+    });
+  }
   async function putIn(files) {
     if (!files.length || !built) return;
     if (putting) { toast('上一個檔案還在放，請等它放好'); return; }
     const { sets: list, others } = sets(files);
-    if (!list.length) { toast(/\.(docx?|pptx?|odt|odp|pages|key)$/i.test(others[0]) ? 'Word、PowerPoint 這類檔案請先另存成 PDF，再放進來' : '這種檔案放不上白板，請用照片或 PDF'); return; }
+    if (!list.length) { toast(/\.(ppt|pps)$/i.test(others[0]) ? '這是舊版的 PowerPoint 檔，請先另存成 pptx 或 PDF，再放進來' : /\.(docx?|odt|odp|pages|key)$/i.test(others[0]) ? 'Word、Keynote 這類檔案請先另存成 PDF，再放進來' : '這種檔案放不上白板，請用照片、PDF 或 PowerPoint'); return; }
     putting = true; put.disabled = true;
-    let first = true, note = others.length ? `有 ${others.length} 個檔案不是照片或 PDF，沒有放上去` : '';
+    let first = true, note = others.length ? `有 ${others.length} 個檔案不是照片、PDF 或 PowerPoint，沒有放上去` : '';
     try {
       for (const s of list) {
         const g = 'g' + rand(10);
         toast(`正在準備「${s.name}」…`);
-        for await (const p of s.pages()) {
+        const lost = [];
+        let came = 0;
+        for await (const p of s.pages((n) => which(s.name, n, 200 - cls.room.words.filter((w) => w.pic).length))) {
+          if (p.lost) { lost.push(p.n); note = `「${s.name}」第 ${lost.join('、')} 張放不上去，其他的都放好了`; continue; }
           const pic = { id: 'i' + rand(14), w: p.w, h: p.h, b: cls.line.kind === 'relay' ? 0 : p.big.length, s: p.small.length };
-          if (p.i > 1 && !pagesOf(g).length) break;                            // taken away again while it was still coming in
+          if (came++ && !pagesOf(g).length) break;                            // taken away again while it was still coming in
           if (cls.room.words.filter((w) => w.pic).length >= 200) throw new Refused('一間教室最多放 200 頁照片和檔案，請先刪掉一些');
           for (const [k, all] of [['b', pic.b ? p.big : []], ['s', p.small]]) all.forEach((d, i) => cls.sure({ t: 'pic.add', id: pic.id, k, i, d }));
           cls.sure({ t: 'doc.add', g, name: s.name, pic, go: first });
           if (first) { first = false; if (st.view !== 'board') turn('board'); }
           if (!await cls.taken(cls.n)) return;
           if (p.of > 1 && p.i < p.of) toast(`「${s.name}」放好 ${p.i}／${p.of} 頁`);
-          if (p.left) note = `「${s.name}」太長了，只放了前 ${p.of} 頁`;
         }
       }
-      toast(note || '放好了，全班都可以在上面寫');
+      toast(note || (first ? '沒有放上去' : '放好了，全班都可以在上面寫'));
     } catch (e) { if (!(e instanceof Refused)) console.error(e); toast(e instanceof Refused ? e.message : '這個檔案沒有放成功，請再試一次'); }
     finally { putting = false; put.disabled = false; }
   }
