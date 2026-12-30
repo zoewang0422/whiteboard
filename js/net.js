@@ -1,7 +1,7 @@
 // How devices reach each other. The teacher's page is the centre; every tablet has its own direct line to it (WebRTC).
 // To set up a line, both sides send one sealed letter through public meeting points. What people write does not pass
 // through those, unless a network forbids direct lines: then the sealed text is relayed there too.
-import { MEET, ICE } from './config.js?v=4';
+import { MEET, ICE } from './config.js?v=5';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const PIECE = 16000, MOST = 4e6;                    // bytes in one piece of a long text; the longest text accepted

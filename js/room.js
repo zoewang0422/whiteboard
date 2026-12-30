@@ -1,9 +1,9 @@
 // One class: who is in it, what is on the boards, what has been said. It lives in the teacher's page. Everybody, the teacher's
 // own screen included, sends it messages and is told what changed. What comes from other devices is checked here.
-import { GRIDS } from './layout.js?v=4';
-import { rand } from './net.js?v=4';
-import { strokes } from './hanzi.js?v=4';
-import * as store from './store.js?v=4';
+import { GRIDS } from './layout.js?v=5';
+import { rand } from './net.js?v=5';
+import { strokes } from './hanzi.js?v=5';
+import * as store from './store.js?v=5';
 
 const MOST = { students: 80, words: 200, pics: 200, strokes: 3000, msgs: 1000, pieces: 40 };
 const START = { grid: 'mi', reps: 2, pinyin: false, zhuyin: false, model: true, trace: false, steps: false, std: 'tw', locked: false, chat: true, join: true };

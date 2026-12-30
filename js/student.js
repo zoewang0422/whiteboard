@@ -1,11 +1,11 @@
 // The student's side: find the class, pick a name, get a board.
-import { $, h, fill, icon, toast, ask, keep, banner, awake, spaced, frameStyle } from './ui.js?v=4';
-import { Classroom } from './classroom.js?v=4';
-import { Dial } from './net.js?v=4';
-import { glyphsFrom } from './glyph.js?v=4';
-import { Board } from './board.js?v=4';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=4';
-import { PEN } from './ink.js?v=4';
+import { $, h, fill, icon, toast, ask, keep, banner, awake, spaced, frameStyle } from './ui.js?v=5';
+import { Classroom } from './classroom.js?v=5';
+import { Dial } from './net.js?v=5';
+import { glyphsFrom } from './glyph.js?v=5';
+import { Board } from './board.js?v=5';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=5';
+import { PEN } from './ink.js?v=5';
 
 const app = $('#app');
 const WHY = {

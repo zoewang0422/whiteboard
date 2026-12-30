@@ -221,6 +221,7 @@ window.openSlides = async (file) => {
       try {
         const root = h.element;
         root.style.lineHeight ||= 'normal';
+        root.style.setProperty('text-spacing-trim', 'space-all');              // browsers squeeze （ and ） together; PowerPoint does not, and neither can the canvas
         document.body.replaceChildren(root);
         await fonts(root); await within(h.ready, 15000); await within(document.fonts.ready, 5000);
         await wait(60);                                                        // the text is fitted once more after its fonts are in

@@ -1,18 +1,18 @@
 // The teacher's side: classes, words, options, everybody's boards.
-import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=4';
-import { Classroom } from './classroom.js?v=4';
-import { Room, backup, readBackup } from './room.js?v=4';
-import { Hub, Dial, inside } from './net.js?v=4';
-import { rand } from './net.js?v=4';
-import { sets, Refused } from './photo.js?v=4';
-import * as store from './store.js?v=4';
-import { strokes, readings, zhuyinOf } from './hanzi.js?v=4';
-import { Board, splitWord } from './board.js?v=4';
-import { GRIDS } from './layout.js?v=4';
-import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=4';
-import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=4';
-import { PEN } from './ink.js?v=4';
-import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=4';
+import { $, h, fill, icon, svg, toast, dialog, ask, pop, keep, banner, awake, spaced, frameStyle } from './ui.js?v=5';
+import { Classroom } from './classroom.js?v=5';
+import { Room, backup, readBackup } from './room.js?v=5';
+import { Hub, Dial, inside } from './net.js?v=5';
+import { rand } from './net.js?v=5';
+import { sets, Refused } from './photo.js?v=5';
+import * as store from './store.js?v=5';
+import { strokes, readings, zhuyinOf } from './hanzi.js?v=5';
+import { Board, splitWord } from './board.js?v=5';
+import { GRIDS } from './layout.js?v=5';
+import { glyph, glyphsFrom, strokeCount, isHan } from './glyph.js?v=5';
+import { Tray, Frame, Talk, promptCard, INK } from './parts.js?v=5';
+import { PEN } from './ink.js?v=5';
+import { toPinyin, toZhuyin, tidyPinyin } from './zhuyin.js?v=5';
 
 const app = $('#app');
 const site = location.origin + location.pathname.replace(/index\.html$/, '');
@@ -36,7 +36,7 @@ export async function home() {
   const rooms = all.filter((r) => !r.deleted).sort((a, b) => b.created - a.created), binned = all.filter((r) => r.deleted && Date.now() - r.deleted <= 30 * 864e5);
 
   const last = keep.get('last'), code = h('input#code', { inputmode: 'numeric', maxlength: 9, autocomplete: 'off', placeholder: '0000 0000', 'aria-label': '教室代碼' });
-  const student = async (c) => (await import('./student.js?v=4')).start(c);
+  const student = async (c) => (await import('./student.js?v=5')).start(c);
   const enter = () => { const c = code.value.replace(/\D/g, ''); if (/^\d{8}$/.test(c)) student(c); else { code.focus(); if (c) toast('教室代碼是 8 個數字'); } };
   code.addEventListener('input', () => { const c = code.value.replace(/\D/g, '').slice(0, 8); code.value = spaced(c); if (c.length === 8) enter(); });
   const pupil = h('form.card.pupil', { onsubmit: (e) => { e.preventDefault(); enter(); } }, h('h2', '我是學生'), h('label', { for: 'code' }, '輸入老師給你的教室代碼'), code, h('button.primary', { type: 'submit' }, '進教室'),

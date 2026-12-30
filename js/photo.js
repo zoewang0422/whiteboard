@@ -64,7 +64,7 @@ async function* slides(f, pick) {
   const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
   if (head[0] === 0xd0 && head[1] === 0xcf) throw new Refused(`「${f.name}」有密碼，請先另存成沒有密碼的檔案`);
   const frame = document.createElement('iframe');
-  Object.assign(frame, { src: 'slides.html?v=4', title: '投影片', tabIndex: -1 }); frame.setAttribute('aria-hidden', 'true');
+  Object.assign(frame, { src: 'slides.html?v=5', title: '投影片', tabIndex: -1 }); frame.setAttribute('aria-hidden', 'true');
   Object.assign(frame.style, { position: 'fixed', left: '0', top: '0', width: '1600px', height: '1200px', border: '0', opacity: '0', pointerEvents: 'none', zIndex: '-1' });
   try {
     await new Promise((ok) => { frame.onload = ok; setTimeout(ok, 60000); document.body.append(frame); });

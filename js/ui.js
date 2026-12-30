@@ -1,5 +1,5 @@
 // Small helpers for building the page. Everything people typed goes in as text, never as markup.
-import { ICONS } from './icons.js?v=4';
+import { ICONS } from './icons.js?v=5';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
